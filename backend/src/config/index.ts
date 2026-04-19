@@ -1,0 +1,20 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
+export const config = {
+  port: parseInt(process.env.PORT || '4000'),
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  volc: {
+    accessKey: process.env.VOLC_ACCESS_KEY || '',
+    secretKey: process.env.VOLC_SECRET_KEY || '',
+  },
+  doubao: {
+    apiKey: process.env.DOUBAO_API_KEY || '',
+    modelEndpoint: process.env.DOUBAO_MODEL_ENDPOINT || '',
+  },
+  supabase: {
+    url: process.env.SUPABASE_URL || '',
+    anonKey: process.env.SUPABASE_ANON_KEY || '',
+    serviceKey: process.env.SUPABASE_SERVICE_KEY || '',
+  },
+};

@@ -1,0 +1,230 @@
+[
+  {
+    "category": "infrastructure",
+    "description": "前后端项目骨架初始化，运行 init.sh 后前后端均能启动不报错",
+    "steps": [
+      "运行 init.sh",
+      "前端 http://localhost:3000 可访问",
+      "后端 http://localhost:4000/api/health 返回 200"
+    ],
+    "passes": false
+  },
+  {
+    "category": "infrastructure",
+    "description": "前端页面路由搭建完成（首页/生成页/预览页三个路由可访问）",
+    "steps": [
+      "浏览器访问 / 能看到首页",
+      "浏览器访问 /create/test-id 能看到生成页",
+      "浏览器访问 /preview/test-id 能看到预览页"
+    ],
+    "passes": false
+  },
+  {
+    "category": "infrastructure",
+    "description": "后端 API 路由骨架搭建完成（所有端点返回正确响应格式）",
+    "steps": [
+      "GET /api/health 返回 { status: 'ok' }",
+      "POST /api/projects 返回项目对象",
+      "GET /api/projects/:id 返回项目详情",
+      "POST /api/projects/:id/storyboard 返回确认",
+      "POST /api/projects/:id/images 返回确认",
+      "POST /api/projects/:id/video 返回确认"
+    ],
+    "passes": false
+  },
+  {
+    "category": "infrastructure",
+    "description": "Supabase 数据库表创建完成（projects / storyboards / videos 三张表）",
+    "steps": [
+      "projects 表存在且结构正确",
+      "storyboards 表存在且有 project_id 外键",
+      "videos 表存在且有 project_id 外键"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "首页故事文本输入区域：包含大文本框，支持多行输入，有字数提示",
+    "steps": [
+      "启动开发服务器",
+      "浏览器导航到首页",
+      "能看到故事输入文本框",
+      "输入文字后有字数统计显示"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "首页画面风格选择：6种预设风格卡片（日漫/美漫/水彩/写实/像素/赛博朋克），可点选高亮",
+    "steps": [
+      "浏览器导航到首页",
+      "能看到6个风格卡片",
+      "点击风格卡片后高亮选中",
+      "只能单选一个风格"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "首页「开始创作」按钮：验证输入后调用创建项目API，跳转到生成页",
+    "steps": [
+      "输入故事文本并选择风格",
+      "点击「开始创作」按钮",
+      "API 调用成功，页面跳转到 /create/[id]"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "后端封装豆包LLM调用：接收故事文本+风格，返回分镜JSON数组",
+    "steps": [
+      "调用 llm.service.ts 的 storyboard 函数",
+      "传入故事文本和风格参数",
+      "返回包含 scene_description / character_action / dialogue / image_prompt 的 JSON 数组",
+      "分镜数量在 4-8 个之间"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "POST /api/projects/:id/storyboard 接口：调用LLM拆解分镜并存储到数据库",
+    "steps": [
+      "创建项目后调用此接口",
+      "接口调用豆包LLM生成分镜",
+      "分镜数据写入 storyboards 表",
+      "更新项目状态为 storyboarding",
+      "返回分镜列表 JSON"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "生成页展示拆解后的分镜列表：显示序号、场景描述、对白、画面提示词",
+    "steps": [
+      "从首页跳转到生成页",
+      "等待分镜拆解完成",
+      "分镜列表展示在页面上",
+      "每个分镜显示序号、场景描述、对白、提示词"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "后端封装 Seedream 4.5 图片生成调用：接收提示词，返回图片URL",
+    "steps": [
+      "调用 image.service.ts 的 generateImage 函数",
+      "传入分镜的 image_prompt 和风格参数",
+      "返回生成的图片 URL",
+      "图片与提示词内容匹配"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "POST /api/projects/:id/images 接口：为所有分镜调用 Seedream 4.5 批量生成图片",
+    "steps": [
+      "分镜拆解完成后调用此接口",
+      "为每个分镜调用 Seedream 4.5 生成图片",
+      "图片 URL 更新到 storyboards 表的 image_url 字段",
+      "更新项目状态为 generating_images",
+      "返回图片列表 JSON"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "生成页展示每个分镜的生成图片：图片逐个加载展示，与分镜描述对应",
+    "steps": [
+      "在生成页等待图片生成",
+      "图片逐个加载并展示",
+      "每张图片与对应分镜描述匹配显示",
+      "所有图片加载完成后进入下一阶段"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "后端封装 Seedance 1.5 pro 视频生成调用：接收图片URL列表，返回视频URL",
+    "steps": [
+      "调用 video.service.ts 的 generateVideo 函数",
+      "传入所有分镜图片 URL 列表",
+      "返回生成的视频 URL",
+      "视频时长合理"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "POST /api/projects/:id/video 接口：调用 Seedance 1.5 pro 合成视频",
+    "steps": [
+      "图片生成完成后调用此接口",
+      "调用 Seedance 1.5 pro 合成视频",
+      "视频 URL 写入 videos 表",
+      "更新项目状态为 generating_video",
+      "返回视频信息 JSON"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "预览页播放生成的视频 + 展示分镜详情卡片",
+    "steps": [
+      "视频生成完成后跳转到预览页",
+      "视频播放器加载并播放视频",
+      "下方展示分镜详情卡片（横向滚动）",
+      "每张卡片含图片、场景描述、对白"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "SSE 实时进度推送接口：GET /api/projects/:id/status 返回各阶段实时状态",
+    "steps": [
+      "建立 SSE 连接",
+      "分镜拆解时推送 { stage: 'storyboarding', progress: 30 }",
+      "图片生成时推送 { stage: 'generating_images', progress: 60, current: 2, total: 6 }",
+      "视频合成时推送 { stage: 'generating_video', progress: 90 }",
+      "完成时推送 { stage: 'completed', progress: 100 }"
+    ],
+    "passes": false
+  },
+  {
+    "category": "ui",
+    "description": "生成页实时展示各阶段进度条：三个阶段（分镜/图片/视频）各有独立进度指示",
+    "steps": [
+      "在生成页观察进度展示",
+      "三个阶段（分镜拆解/图片生成/视频合成）各有进度指示",
+      "当前阶段显示进行中动画",
+      "已完成阶段显示勾选",
+      "进度百分比实时更新"
+    ],
+    "passes": false
+  },
+  {
+    "category": "backend",
+    "description": "Supabase 数据持久化完整：所有生成结果（项目/分镜/图片URL/视频URL）正确存储和查询",
+    "steps": [
+      "创建项目后数据库有记录",
+      "分镜拆解后 storyboards 表有对应记录",
+      "图片生成后 image_url 字段已更新",
+      "视频生成后 videos 表有记录和 video_url",
+      "GET /api/projects/:id 能返回完整数据"
+    ],
+    "passes": false
+  },
+  {
+    "category": "e2e",
+    "description": "端到端流程验证：从故事输入到视频预览的完整流程走通",
+    "steps": [
+      "在首页输入一段故事（如：一只小猫冒险的故事）",
+      "选择「日漫风」风格",
+      "点击「开始创作」",
+      "等待分镜拆解完成，确认分镜内容合理",
+      "等待图片生成完成，确认图片与描述匹配",
+      "等待视频合成完成",
+      "在预览页播放视频，确认视频正常播放",
+      "查看分镜详情卡片"
+    ],
+    "passes": false
+  }
+]

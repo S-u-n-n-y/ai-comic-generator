@@ -1,0 +1,189 @@
+# AI漫剧生成工具 - 应用规格说明
+
+## 应用名称
+AI漫剧生成器（AI Comic Drama Generator）
+
+## 一句话描述
+用户输入故事文本、选择画面风格，系统自动拆解分镜、生成分镜图片、合成漫剧视频。
+
+## 核心流程
+1. 用户在首页输入故事文本 + 选择画面风格（如：日漫、美漫、水彩、写实等）
+2. 系统调用豆包大模型将故事拆解为 4-8 个分镜（含场景描述、角色动作、对白、画面提示词）
+3. 系统调用火山引擎 Seedream 4.5 为每个分镜生成图片
+4. 系统调用火山引擎 Seedance 1.5 pro 将图片序列合成视频
+5. 用户在预览页查看最终视频及各分镜详情
+
+## 技术栈
+
+### 前端
+- Next.js 14（App Router）+ TypeScript
+- Tailwind CSS（样式）
+- React 状态管理
+
+### 后端
+- Node.js + Express + TypeScript
+- SSE（Server-Sent Events）实时进度推送
+
+### AI 服务
+- LLM 分镜拆解：火山引擎豆包大模型
+- 图片生成：火山引擎 Seedream 4.5
+- 视频生成：火山引擎 Seedance 1.5 pro
+
+### 数据库
+- Supabase（PostgreSQL）
+
+### 包管理
+- pnpm（monorepo 结构）
+
+## 项目结构
+```
+ai-comic-generator/
+├── frontend/                # Next.js 前端
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── page.tsx            # 首页（故事输入+风格选择）
+│   │   │   ├── create/[id]/        # 生成页（实时进度）
+│   │   │   └── preview/[id]/       # 预览页（视频播放）
+│   │   ├── components/
+│   │   │   ├── StoryInput.tsx       # 故事输入组件
+│   │   │   ├── StyleSelector.tsx    # 风格选择组件
+│   │   │   ├── StoryboardList.tsx   # 分镜列表组件
+│   │   │   ├── ImageGallery.tsx     # 图片展示组件
+│   │   │   ├── VideoPlayer.tsx      # 视频播放组件
+│   │   │   └── ProgressTracker.tsx  # 进度追踪组件
+│   │   └── lib/
+│   │       └── api.ts               # API 调用封装
+│   └── package.json
+├── backend/                 # Express 后端
+│   ├── src/
+│   │   ├── routes/
+│   │   │   ├── projects.ts          # 项目 CRUD 路由
+│   │   │   └── generate.ts          # 生成相关路由
+│   │   ├── services/
+│   │   │   ├── llm.service.ts       # 豆包LLM调用封装
+│   │   │   ├── image.service.ts     # Seedream 4.5 封装
+│   │   │   └── video.service.ts     # Seedance 1.5 pro 封装
+│   │   ├── config/
+│   │   │   └── index.ts             # 环境变量配置
+│   │   ├── db/
+│   │   │   └── supabase.ts          # Supabase 客户端
+│   │   └── index.ts                 # Express 入口
+│   └── package.json
+├── app_spec.txt
+├── feature_list.json
+├── claude-progress.txt
+├── init.sh
+├── .env.example
+└── .gitignore
+```
+
+## 页面设计
+
+### 首页 `/`
+- 顶部：应用标题 "AI漫剧生成器"
+- 中间：大文本框（故事输入，最少50字）
+- 下方：画面风格卡片选择（6种预设风格，带缩略图预览）
+  - 日漫风、美漫风、水彩风、写实风、像素风、赛博朋克
+- 底部：「开始创作」大按钮
+
+### 生成页 `/create/[id]`
+- 顶部：项目标题
+- 主体：三阶段进度展示
+  - 阶段1：分镜拆解（展示拆解出的分镜列表）
+  - 阶段2：图片生成（逐个展示生成的分镜图片）
+  - 阶段3：视频合成（进度条）
+- 每个阶段有明确的状态标识：等待中 / 进行中 / 已完成
+
+### 预览页 `/preview/[id]`
+- 中央：视频播放器
+- 下方：分镜详情（横向滚动卡片，每张含图片+描述）
+- 操作：「重新生成」「下载视频」
+
+## API 端点
+
+### 项目管理
+```
+POST   /api/projects                    创建项目（保存故事+风格）
+GET    /api/projects/:id                获取项目详情（含分镜、图片、视频）
+```
+
+### 生成流程
+```
+POST   /api/projects/:id/storyboard    触发分镜拆解
+POST   /api/projects/:id/images        触发图片生成（为所有分镜）
+POST   /api/projects/:id/video         触发视频合成
+```
+
+### 实时状态
+```
+GET    /api/projects/:id/status        SSE 推送生成进度
+```
+
+### 健康检查
+```
+GET    /api/health                     返回服务状态
+```
+
+## 数据库设计（Supabase）
+
+### projects 表
+```sql
+CREATE TABLE projects (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  story_text TEXT NOT NULL,
+  style VARCHAR(50) NOT NULL DEFAULT 'anime',
+  status VARCHAR(20) DEFAULT 'created',
+  -- status: created | storyboarding | generating_images | generating_video | completed | failed
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### storyboards 表
+```sql
+CREATE TABLE storyboards (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  sequence INT NOT NULL,
+  scene_description TEXT NOT NULL,
+  character_action TEXT,
+  dialogue TEXT,
+  image_prompt TEXT NOT NULL,
+  image_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### videos 表
+```sql
+CREATE TABLE videos (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+  video_url TEXT,
+  duration FLOAT,
+  status VARCHAR(20) DEFAULT 'pending',
+  -- status: pending | processing | completed | failed
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+## 环境变量（.env.example）
+```
+# 火山引擎
+VOLC_ACCESS_KEY=your_access_key
+VOLC_SECRET_KEY=your_secret_key
+VOLC_ENDPOINT=visual.volcengineapi.com
+
+# 豆包大模型
+DOUBAO_API_KEY=your_doubao_api_key
+DOUBAO_MODEL_ENDPOINT=your_model_endpoint
+
+# Supabase
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your_anon_key
+SUPABASE_SERVICE_KEY=your_service_key
+
+# 服务配置
+PORT=4000
+FRONTEND_URL=http://localhost:3000
+```
