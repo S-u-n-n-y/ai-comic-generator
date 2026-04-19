@@ -40,7 +40,7 @@
       "storyboards 表存在且有 project_id 外键",
       "videos 表存在且有 project_id 外键"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",
@@ -51,7 +51,7 @@
       "能看到故事输入文本框",
       "输入文字后有字数统计显示"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",
