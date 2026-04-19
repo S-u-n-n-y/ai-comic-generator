@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { supabase } from '../db/supabase';
 import { generateStoryboard } from '../services/llm.service';
 import { generateImage } from '../services/image.service';
+import { generateVideo } from '../services/video.service';
 
 const router = Router();
 
@@ -160,11 +161,113 @@ router.post('/:id/images', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/projects/:id/video - 触发视频生成
+// POST /api/projects/:id/video - 调用 Seedance 1.5 pro 合成视频
 router.post('/:id/video', async (req: Request, res: Response) => {
   const { id } = req.params;
-  // TODO: 调用 Seedance 1.5 pro 生成视频
-  res.json({ message: 'Video generation started', project_id: id });
+
+  // 查询项目
+  const { data: project, error: projectError } = await supabase
+    .from('projects')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (projectError || !project) {
+    res.status(404).json({ error: 'Project not found' });
+    return;
+  }
+
+  if (project.status !== 'generating_images') {
+    res.status(400).json({ error: `Project status is '${project.status}', expected 'generating_images'` });
+    return;
+  }
+
+  // 查询所有分镜
+  const { data: storyboards, error: sbError } = await supabase
+    .from('storyboards')
+    .select('*')
+    .eq('project_id', id)
+    .order('sequence', { ascending: true });
+
+  if (sbError || !storyboards || storyboards.length === 0) {
+    res.status(400).json({ error: 'No storyboards found for this project' });
+    return;
+  }
+
+  const imageUrls = storyboards.map((sb) => sb.image_url).filter(Boolean);
+  if (imageUrls.length === 0) {
+    res.status(400).json({ error: 'No images generated yet' });
+    return;
+  }
+
+  // 更新项目状态为 generating_video
+  await supabase
+    .from('projects')
+    .update({ status: 'generating_video', updated_at: new Date().toISOString() })
+    .eq('id', id);
+
+  try {
+    // 构建提示词：融合所有分镜的场景描述
+    const promptParts = storyboards.map(
+      (sb, i) => `Scene ${i + 1}: ${sb.scene_description}. ${sb.character_action || ''}`
+    );
+    const videoPrompt = `Create a cinematic comic video transitioning through these scenes: ${promptParts.join(' | ')}`;
+
+    // 创建视频记录
+    const { data: videoRecord, error: videoInsertError } = await supabase
+      .from('videos')
+      .insert({
+        project_id: id,
+        status: 'processing',
+      })
+      .select()
+      .single();
+
+    if (videoInsertError) {
+      console.error('Failed to create video record:', videoInsertError);
+    }
+
+    // 调用 Seedance 1.5 pro 生成视频
+    const { videoUrl, duration } = await generateVideo(imageUrls, videoPrompt);
+
+    // 更新视频记录
+    if (videoRecord) {
+      await supabase
+        .from('videos')
+        .update({
+          video_url: videoUrl,
+          duration: duration || null,
+          status: 'completed',
+        })
+        .eq('id', videoRecord.id);
+    }
+
+    // 更新项目状态为 completed
+    await supabase
+      .from('projects')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    res.json({
+      message: 'Video generated successfully',
+      project_id: id,
+      video_url: videoUrl,
+    });
+  } catch (err: any) {
+    console.error('Video generation failed:', err);
+    await supabase
+      .from('projects')
+      .update({ status: 'failed', updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    // 更新视频记录状态
+    await supabase
+      .from('videos')
+      .update({ status: 'failed' })
+      .eq('project_id', id);
+
+    res.status(500).json({ error: 'Video generation failed', detail: err.message });
+  }
 });
 
 // GET /api/projects/:id/status - SSE 进度推送

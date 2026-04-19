@@ -151,7 +151,7 @@
       "返回生成的视频 URL",
       "视频时长合理"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
@@ -163,7 +163,7 @@
       "更新项目状态为 generating_video",
       "返回视频信息 JSON"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",

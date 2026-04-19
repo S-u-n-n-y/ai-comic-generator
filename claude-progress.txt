@@ -183,3 +183,29 @@
 
 ### 下一步
 - 实现功能 #14：后端封装 Seedance 1.5 pro 视频生成调用
+
+## 会话 11 - 2026-04-19：功能 #14+#15 Seedance 1.5 pro 视频生成
+
+### 完成内容
+- 功能 #14: 后端封装 Seedance 1.5 pro 视频生成调用 (passes: true)
+  - 实现 video.service.ts 的 generateVideo 函数
+  - 调用火山引擎 ARK 异步视频生成 API（POST /api/v3/contents/generations/tasks）
+  - 提交任务 → 轮询状态（5秒间隔，最多10分钟）→ 返回视频 URL
+  - 使用 first_frame + last_frame 双图模式，支持文本提示词
+  - duration: -1（智能时长），resolution: 720p
+  - 认证使用与豆包 LLM 相同的 Bearer Token
+- 功能 #15: POST /api/projects/:id/video 接口 (passes: true)
+  - 校验项目状态为 generating_images，查询所有分镜
+  - 构建视频提示词（融合所有分镜场景描述）
+  - 创建 videos 表记录 → 调用 Seedance → 更新视频 URL 和 duration
+  - 更新项目状态为 generating_video → completed
+  - 失败时更新项目状态为 failed
+- 修复 Seedance API 响应格式问题（content 是对象而非数组）
+
+### 当前状态
+- 进度：15/20 功能完成
+- 前后端服务正常运行
+- 完整流程验证通过：创建项目 → 分镜拆解(5个) → 图片生成(5张) → 视频生成(5秒) → 数据库完整
+
+### 下一步
+- 实现功能 #16：预览页播放生成的视频 + 展示分镜详情卡片
