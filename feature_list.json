@@ -95,7 +95,7 @@
       "更新项目状态为 storyboarding",
       "返回分镜列表 JSON"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",

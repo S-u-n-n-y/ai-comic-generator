@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { supabase } from '../db/supabase';
 
 const router = Router();
 
@@ -9,28 +10,52 @@ router.post('/', async (req: Request, res: Response) => {
     res.status(400).json({ error: 'story_text and style are required' });
     return;
   }
-  // TODO: 存入 Supabase
-  const project = {
-    id: 'mock-' + Date.now(),
-    story_text,
-    style,
-    status: 'created',
-    created_at: new Date().toISOString(),
-  };
-  res.status(201).json(project);
+
+  const { data, error } = await supabase
+    .from('projects')
+    .insert({ story_text, style, status: 'created' })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Failed to create project:', error);
+    res.status(500).json({ error: 'Failed to create project' });
+    return;
+  }
+
+  res.status(201).json(data);
 });
 
-// GET /api/projects/:id - 获取项目详情
+// GET /api/projects/:id - 获取项目详情（含分镜和视频）
 router.get('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  // TODO: 从 Supabase 查询
+
+  const { data: project, error: projectError } = await supabase
+    .from('projects')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (projectError || !project) {
+    res.status(404).json({ error: 'Project not found' });
+    return;
+  }
+
+  const { data: storyboards } = await supabase
+    .from('storyboards')
+    .select('*')
+    .eq('project_id', id)
+    .order('sequence', { ascending: true });
+
+  const { data: videos } = await supabase
+    .from('videos')
+    .select('*')
+    .eq('project_id', id);
+
   res.json({
-    id,
-    story_text: 'mock story',
-    style: 'anime',
-    status: 'created',
-    storyboards: [],
-    video: null,
+    ...project,
+    storyboards: storyboards || [],
+    video: videos?.[0] || null,
   });
 });
 

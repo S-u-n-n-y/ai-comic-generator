@@ -90,3 +90,18 @@
 
 ### 下一步
 - 实现功能 #9：POST /api/projects/:id/storyboard 接口（调用LLM拆解分镜并存储到数据库）
+
+## 会话 6 - 2026-04-19：功能 #9 分镜拆解接口
+
+### 完成内容
+- 功能 #9: POST /api/projects/:id/storyboard 接口 (passes: true)
+  - generate.ts 实现：查询项目 → 验证状态 → 更新为 storyboarding → 调用豆包LLM → 写入 storyboards 表 → 返回分镜列表
+  - projects.ts 实现：接入真实 Supabase（创建项目、获取项目详情含分镜和视频）
+  - Playwright 浏览器验证通过：首页输入故事 → 选择风格 → 创建项目 → 调用分镜API → 6个分镜全部字段完整
+
+### 当前状态
+- 进度：9/20 功能完成
+- 前后端服务正常运行
+
+### 下一步
+- 实现功能 #10：生成页展示拆解后的分镜列表
