@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../db/supabase';
 import { generateStoryboard } from '../services/llm.service';
+import { generateImage } from '../services/image.service';
 
 const router = Router();
 
@@ -82,11 +83,81 @@ router.post('/:id/storyboard', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/projects/:id/images - 触发图片生成
+// POST /api/projects/:id/images - 为所有分镜调用 Seedream 4.5 批量生成图片
 router.post('/:id/images', async (req: Request, res: Response) => {
   const { id } = req.params;
-  // TODO: 调用 Seedream 4.5 生成图片
-  res.json({ message: 'Image generation started', project_id: id });
+
+  // 查询项目
+  const { data: project, error: projectError } = await supabase
+    .from('projects')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (projectError || !project) {
+    res.status(404).json({ error: 'Project not found' });
+    return;
+  }
+
+  if (project.status !== 'storyboarding') {
+    res.status(400).json({ error: `Project status is '${project.status}', expected 'storyboarding'` });
+    return;
+  }
+
+  // 查询所有分镜
+  const { data: storyboards, error: sbError } = await supabase
+    .from('storyboards')
+    .select('*')
+    .eq('project_id', id)
+    .order('sequence', { ascending: true });
+
+  if (sbError || !storyboards || storyboards.length === 0) {
+    res.status(400).json({ error: 'No storyboards found for this project' });
+    return;
+  }
+
+  // 更新项目状态为 generating_images
+  await supabase
+    .from('projects')
+    .update({ status: 'generating_images', updated_at: new Date().toISOString() })
+    .eq('id', id);
+
+  try {
+    // 逐个分镜调用 Seedream 4.5 生成图片
+    const updatedStoryboards = [];
+    for (const sb of storyboards) {
+      console.log(`Generating image for storyboard ${sb.sequence}/${storyboards.length}...`);
+
+      const imageUrl = await generateImage(sb.image_prompt, project.style);
+
+      // 更新分镜的 image_url
+      const { data: updated, error: updateError } = await supabase
+        .from('storyboards')
+        .update({ image_url: imageUrl })
+        .eq('id', sb.id)
+        .select()
+        .single();
+
+      if (updateError) {
+        console.error(`Failed to update storyboard ${sb.id}:`, updateError);
+      } else {
+        updatedStoryboards.push(updated);
+      }
+    }
+
+    res.json({
+      message: 'Images generated successfully',
+      project_id: id,
+      storyboards: updatedStoryboards,
+    });
+  } catch (err: any) {
+    console.error('Image generation failed:', err);
+    await supabase
+      .from('projects')
+      .update({ status: 'failed', updated_at: new Date().toISOString() })
+      .eq('id', id);
+    res.status(500).json({ error: 'Image generation failed', detail: err.message });
+  }
 });
 
 // POST /api/projects/:id/video - 触发视频生成

@@ -143,3 +143,22 @@
 
 ### 下一步
 - 实现功能 #12：POST /api/projects/:id/images 接口（为所有分镜批量生成图片）
+
+## 会话 9 - 2026-04-19：功能 #12 图片生成接口
+
+### 完成内容
+- 功能 #12: POST /api/projects/:id/images 接口 (passes: true)
+  - 在 routes/generate.ts 中实现完整图片生成接口
+  - 校验项目状态为 storyboarding，查询所有分镜
+  - 逐个分镜调用 image.service.ts 的 generateImage 函数（Seedream 4.5）
+  - 每生成一张图片即更新 storyboards 表的 image_url 字段
+  - 更新项目状态为 generating_images，失败时设为 failed
+  - 返回包含 image_url 的完整分镜列表 JSON
+  - Playwright + curl 验证通过：7个分镜全部生成图片，数据库 image_url 字段正确更新
+
+### 当前状态
+- 进度：12/20 功能完成
+- 前后端服务正常运行
+
+### 下一步
+- 实现功能 #13：生成页展示每个分镜的生成图片（图片逐个加载展示，与分镜描述对应）

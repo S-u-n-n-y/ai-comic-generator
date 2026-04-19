@@ -129,7 +129,7 @@
       "更新项目状态为 generating_images",
       "返回图片列表 JSON"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",
