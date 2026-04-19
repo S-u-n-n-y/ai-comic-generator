@@ -83,7 +83,7 @@
       "返回包含 scene_description / character_action / dialogue / image_prompt 的 JSON 数组",
       "分镜数量在 4-8 个之间"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",

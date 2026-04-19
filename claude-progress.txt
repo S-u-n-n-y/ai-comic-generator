@@ -72,3 +72,21 @@
 
 ### 下一步
 - 实现功能 #8：后端封装豆包LLM调用（分镜拆解服务）
+
+## 会话 5 - 2026-04-19：功能 #8 豆包LLM分镜拆解
+
+### 完成内容
+- 功能 #8: 后端封装豆包LLM调用（分镜拆解服务）(passes: true)
+  - 实现 llm.service.ts 的 generateStoryboard 函数
+  - 调用火山引擎 Ark API（OpenAI 兼容格式）
+  - 精心设计 system prompt 引导 LLM 输出结构化 JSON
+  - 实现 JSON 解析器，兼容 markdown 代码块包裹的响应
+  - 修复 config/index.ts 的 dotenv 路径问题（支持从子目录加载根 .env）
+  - 测试验证：4-8 个分镜，每个包含完整字段（scene_description/character_action/dialogue/image_prompt）
+
+### 当前状态
+- 进度：8/20 功能完成
+- 后端 LLM 服务已完全可用
+
+### 下一步
+- 实现功能 #9：POST /api/projects/:id/storyboard 接口（调用LLM拆解分镜并存储到数据库）
