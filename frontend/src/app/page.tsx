@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 const STYLE_CARDS = [
   { id: 'japanese', label: '日漫风', desc: '经典日式动漫', emoji: '🎌', gradient: 'from-pink-500 to-violet-500' },
@@ -13,11 +14,36 @@ const STYLE_CARDS = [
 const MIN_LENGTH = 50;
 
 export default function Home() {
+  const router = useRouter();
   const [story, setStory] = useState('');
   const [selectedStyle, setSelectedStyle] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const charCount = story.length;
   const isValid = charCount >= MIN_LENGTH && selectedStyle !== null;
+
+  const handleCreate = async () => {
+    if (!isValid || isLoading) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ story_text: story, style: selectedStyle }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || '创建项目失败');
+      }
+      const project = await res.json();
+      router.push(`/create/${project.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建项目失败');
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-gray-950 text-white">
@@ -81,12 +107,16 @@ export default function Home() {
 
         {/* 开始按钮 */}
         <button
-          disabled={!isValid}
+          disabled={!isValid || isLoading}
+          onClick={handleCreate}
           className="w-full rounded-lg bg-indigo-600 py-3 text-lg font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          开始创作
+          {isLoading ? '创建中...' : '开始创作'}
         </button>
-        {!isValid && (
+        {error && (
+          <p className="mt-2 text-center text-sm text-red-400">{error}</p>
+        )}
+        {!isValid && !error && (
           <p className="mt-2 text-center text-sm text-gray-500">
             {!selectedStyle && charCount >= MIN_LENGTH && '请选择一个画面风格'}
             {selectedStyle && charCount > 0 && charCount < MIN_LENGTH && `还需输入 ${MIN_LENGTH - charCount} 字`}

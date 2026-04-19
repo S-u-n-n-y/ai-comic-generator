@@ -72,7 +72,7 @@
       "点击「开始创作」按钮",
       "API 调用成功，页面跳转到 /create/[id]"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
