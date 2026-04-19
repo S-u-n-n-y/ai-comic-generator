@@ -62,7 +62,7 @@
       "点击风格卡片后高亮选中",
       "只能单选一个风格"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",

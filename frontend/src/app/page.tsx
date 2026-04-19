@@ -2,7 +2,14 @@
 
 import { useState } from 'react';
 
-const STYLES = ['日漫风', '美漫风', '水彩风', '写实风', '像素风', '赛博朋克'];
+const STYLE_CARDS = [
+  { id: 'japanese', label: '日漫风', desc: '经典日式动漫', emoji: '🎌', gradient: 'from-pink-500 to-violet-500' },
+  { id: 'american', label: '美漫风', desc: '美式超级英雄', emoji: '💥', gradient: 'from-red-500 to-yellow-500' },
+  { id: 'watercolor', label: '水彩风', desc: '柔和梦幻水彩', emoji: '🎨', gradient: 'from-blue-400 to-teal-300' },
+  { id: 'realistic', label: '写实风', desc: '逼真照片质感', emoji: '📷', gradient: 'from-gray-400 to-gray-600' },
+  { id: 'pixel', label: '像素风', desc: '复古像素艺术', emoji: '👾', gradient: 'from-green-400 to-cyan-500' },
+  { id: 'cyberpunk', label: '赛博朋克', desc: '霓虹科幻未来', emoji: '🌆', gradient: 'from-purple-500 to-cyan-400' },
+];
 const MIN_LENGTH = 50;
 
 export default function Home() {
@@ -42,19 +49,33 @@ export default function Home() {
         <section className="mb-8">
           <h2 className="mb-3 text-sm font-medium text-gray-300">选择画面风格</h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-            {STYLES.map((style) => (
-              <button
-                key={style}
-                onClick={() => setSelectedStyle(style)}
-                className={`rounded-lg border px-3 py-4 text-sm transition-colors ${
-                  selectedStyle === style
-                    ? 'border-indigo-500 bg-indigo-500/20 text-indigo-300'
-                    : 'border-gray-700 bg-gray-900 text-gray-300 hover:border-indigo-500 hover:text-white'
-                }`}
-              >
-                {style}
-              </button>
-            ))}
+            {STYLE_CARDS.map((card) => {
+              const selected = selectedStyle === card.id;
+              return (
+                <button
+                  key={card.id}
+                  onClick={() => setSelectedStyle(card.id)}
+                  className={`group relative flex flex-col items-center rounded-xl border-2 p-4 transition-all ${
+                    selected
+                      ? 'border-indigo-500 bg-indigo-500/10 shadow-lg shadow-indigo-500/20 scale-[1.02]'
+                      : 'border-gray-700 bg-gray-900 hover:border-gray-500 hover:bg-gray-800'
+                  }`}
+                >
+                  {selected && (
+                    <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-indigo-500 text-xs">
+                      ✓
+                    </span>
+                  )}
+                  <div className={`mb-2 flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br ${card.gradient} text-2xl`}>
+                    {card.emoji}
+                  </div>
+                  <span className={`text-sm font-medium ${selected ? 'text-indigo-300' : 'text-gray-300 group-hover:text-white'}`}>
+                    {card.label}
+                  </span>
+                  <span className="mt-0.5 text-xs text-gray-500">{card.desc}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
