@@ -174,7 +174,7 @@
       "下方展示分镜详情卡片（横向滚动）",
       "每张卡片含图片、场景描述、对白"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",

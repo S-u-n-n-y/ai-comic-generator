@@ -13,7 +13,7 @@ interface Storyboard {
   image_url: string | null;
 }
 
-type Stage = 'loading' | 'storyboarding' | 'generating_images' | 'done' | 'error';
+type Stage = 'loading' | 'storyboarding' | 'generating_images' | 'generating_video' | 'done' | 'error';
 
 const POLL_INTERVAL = 3000;
 
@@ -47,11 +47,37 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setImageProgress({ current: withImages.length, total: totalCount });
 
           if (withImages.length >= totalCount) {
-            setStage('done');
             return;
           }
         } catch {
           // continue polling
+        }
+
+        await new Promise((r) => setTimeout(r, POLL_INTERVAL));
+      }
+    }
+
+    async function waitForVideo() {
+      // Trigger video generation
+      fetch(`/api/projects/${projectId}/video`, { method: 'POST' }).catch(() => {});
+
+      // Poll until video is ready
+      while (!cancelled) {
+        try {
+          const project = await fetchProject();
+          if (project.video?.video_url || project.status === 'completed') {
+            setStage('done');
+            // Auto-redirect to preview page
+            setTimeout(() => {
+              window.location.href = `/preview/${projectId}`;
+            }, 1500);
+            return;
+          }
+          if (project.status === 'failed') {
+            throw new Error('视频生成失败');
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === '视频生成失败') throw err;
         }
 
         await new Promise((r) => setTimeout(r, POLL_INTERVAL));
@@ -64,11 +90,27 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         const project = await fetchProject();
         const sbs: Storyboard[] = project.storyboards || [];
 
-        // All storyboards with images → done
+        // Already completed → redirect to preview
+        if (project.status === 'completed' && project.video?.video_url) {
+          window.location.href = `/preview/${projectId}`;
+          return;
+        }
+
+        // Video already generating → wait for it
+        if (project.status === 'generating_video') {
+          setStoryboards(sbs);
+          setImageProgress({ current: sbs.length, total: sbs.length });
+          setStage('generating_video');
+          await waitForVideo();
+          return;
+        }
+
+        // All storyboards with images → trigger video
         if (sbs.length > 0 && sbs.every((sb: Storyboard) => sb.image_url)) {
           setStoryboards(sbs);
           setImageProgress({ current: sbs.length, total: sbs.length });
-          setStage('done');
+          setStage('generating_video');
+          await waitForVideo();
           return;
         }
 
@@ -78,9 +120,10 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setImageProgress({ current: 0, total: sbs.length });
           setStage('generating_images');
 
-          // Trigger image generation (fire and forget, we poll for results)
           fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
           await pollForImages(sbs.length);
+          setStage('generating_video');
+          await waitForVideo();
           return;
         }
 
@@ -91,13 +134,14 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setImageProgress({ current: withImages, total: sbs.length });
           setStage('generating_images');
           await pollForImages(sbs.length);
+          setStage('generating_video');
+          await waitForVideo();
           return;
         }
 
         // No storyboards yet → generate them
         setStage('storyboarding');
 
-        // If project is already being storyboarded, just poll
         if (project.status === 'storyboarding') {
           while (!cancelled) {
             const p = await fetchProject();
@@ -109,6 +153,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
               fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
               await pollForImages(storyboards.length);
+              setStage('generating_video');
+              await waitForVideo();
               return;
             }
             await new Promise((r) => setTimeout(r, POLL_INTERVAL));
@@ -119,7 +165,6 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         // Trigger storyboard generation
         const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
         if (!storyRes.ok) {
-          // Fall back to polling
           while (!cancelled) {
             const p = await fetchProject();
             const storyboards = p.storyboards || [];
@@ -129,6 +174,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
               setStage('generating_images');
               fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
               await pollForImages(storyboards.length);
+              setStage('generating_video');
+              await waitForVideo();
               return;
             }
             await new Promise((r) => setTimeout(r, POLL_INTERVAL));
@@ -144,6 +191,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
         fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
         await pollForImages(generatedSbs.length);
+        setStage('generating_video');
+        await waitForVideo();
       } catch (err) {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : '加载失败');
@@ -158,16 +207,18 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
   const stageStatus = (target: 'storyboarding' | 'images' | 'video') => {
     if (target === 'storyboarding') {
-      if (stage === 'generating_images' || stage === 'done') return 'completed';
+      if (stage === 'generating_images' || stage === 'generating_video' || stage === 'done') return 'completed';
       if (stage === 'storyboarding' || stage === 'loading') return 'active';
       return 'waiting';
     }
     if (target === 'images') {
-      if (stage === 'done') return 'completed';
+      if (stage === 'generating_video' || stage === 'done') return 'completed';
       if (stage === 'generating_images') return 'active';
       return 'waiting';
     }
     // video
+    if (stage === 'done') return 'completed';
+    if (stage === 'generating_video') return 'active';
     return 'waiting';
   };
 
@@ -235,6 +286,15 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
             );
           })}
         </div>
+
+        {/* 完成提示 */}
+        {stage === 'done' && (
+          <div className="mb-8 rounded-lg border border-green-800 bg-green-950/30 p-6 text-center">
+            <div className="mb-2 text-3xl">🎬</div>
+            <h2 className="text-lg font-semibold text-green-300">视频生成完成！</h2>
+            <p className="mt-1 text-sm text-gray-400">正在跳转到预览页...</p>
+          </div>
+        )}
 
         {/* 错误提示 */}
         {stage === 'error' && (
