@@ -106,7 +106,7 @@
       "分镜列表展示在页面上",
       "每个分镜显示序号、场景描述、对白、提示词"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
