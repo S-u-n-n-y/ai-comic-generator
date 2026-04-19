@@ -1,5 +1,23 @@
 # 开发进度日志
 # 每次 Agent 会话结束后追加记录
 
-## 状态：待初始化
-尚未开始开发。需要先完成项目初始化。
+## 会话 1 - 2026-04-19：项目初始化
+
+### 完成内容
+- 编写 app_spec.txt 完整规格说明
+- 生成 feature_list.json（20个功能项，全部 passes: false）
+- 创建 init.sh 开发环境启动脚本
+- 搭建项目骨架：
+  - 前端：Next.js 16 + Tailwind CSS + TypeScript（3个页面路由）
+  - 后端：Node.js + Express + TypeScript（API路由 + 服务层占位）
+  - 配置：.env.example, next.config.ts (API proxy), .gitignore
+- 初始化 Git 仓库并创建初始提交
+
+### 当前状态
+- 项目结构已就绪，前后端可启动
+- 所有 AI 服务接口为占位实现（throw Error）
+- Supabase 客户端已配置但未创建表
+
+### 下一步
+- 实现功能 #1：前后端项目骨架初始化验证（启动不报错）
+- 需要先配置 .env 文件（火山引擎 + Supabase 密钥）
