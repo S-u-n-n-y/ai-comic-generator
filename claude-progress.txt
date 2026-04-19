@@ -124,3 +124,22 @@
 
 ### 下一步
 - 实现功能 #11：后端封装 Seedream 4.5 图片生成调用
+
+## 会话 8 - 2026-04-19：功能 #11 Seedream 4.5 图片生成
+
+### 完成内容
+- 功能 #11: 后端封装 Seedream 4.5 图片生成调用 (passes: true)
+  - 实现 image.service.ts 的 generateImage 函数
+  - 调用火山引擎 ARK 图片生成 API（POST /api/v3/images/generations）
+  - 使用与豆包LLM相同的 Bearer Token 认证（DOUBAO_API_KEY）
+  - 6种风格的英文提示词映射（日漫/美漫/水彩/写实/像素/赛博朋克）
+  - 图片尺寸 2048x2048，返回格式为 URL
+  - 修正 Model ID：doubao-seedream-4-5-251128（非 doubao-seedream-4.5）
+  - Playwright 浏览器验证通过：创建项目 → 分镜拆解 → 图片生成 → 浏览器显示图片
+
+### 当前状态
+- 进度：11/20 功能完成
+- 前后端服务正常运行
+
+### 下一步
+- 实现功能 #12：POST /api/projects/:id/images 接口（为所有分镜批量生成图片）

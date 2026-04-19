@@ -20,4 +20,10 @@ export const config = {
     anonKey: process.env.SUPABASE_ANON_KEY || '',
     serviceKey: process.env.SUPABASE_SERVICE_KEY || '',
   },
+  seedream: {
+    modelId: process.env.SEEDREAM_MODEL_ID || 'doubao-seedream-4-5-251128',
+  },
+  seedance: {
+    endpointId: process.env.SEEDANCE_ENDPOINT || '',
+  },
 };

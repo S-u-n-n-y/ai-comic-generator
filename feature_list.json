@@ -117,7 +117,7 @@
       "返回生成的图片 URL",
       "图片与提示词内容匹配"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
