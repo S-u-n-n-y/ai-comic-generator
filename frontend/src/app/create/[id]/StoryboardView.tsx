@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 
 interface Storyboard {
   id: string;
@@ -9,9 +10,10 @@ interface Storyboard {
   character_action: string;
   dialogue: string;
   image_prompt: string;
+  image_url: string | null;
 }
 
-type Stage = 'loading' | 'storyboarding' | 'done' | 'error';
+type Stage = 'loading' | 'storyboarding' | 'generating_images' | 'done' | 'error';
 
 const POLL_INTERVAL = 3000;
 
@@ -19,7 +21,14 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
   const [storyboards, setStoryboards] = useState<Storyboard[]>([]);
   const [stage, setStage] = useState<Stage>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [imageProgress, setImageProgress] = useState({ current: 0, total: 0 });
   const initiated = useRef(false);
+
+  async function fetchProject() {
+    const res = await fetch(`/api/projects/${projectId}`);
+    if (!res.ok) throw new Error('项目不存在');
+    return res.json();
+  }
 
   useEffect(() => {
     if (initiated.current) return;
@@ -27,58 +36,114 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
     let cancelled = false;
 
-    async function pollUntilDone() {
+    async function pollForImages(totalCount: number) {
       while (!cancelled) {
-        const res = await fetch(`/api/projects/${projectId}`);
-        if (!res.ok) {
-          setError('项目不存在');
-          setStage('error');
-          return;
-        }
-        const project = await res.json();
+        try {
+          const project = await fetchProject();
+          const sbs: Storyboard[] = project.storyboards || [];
+          setStoryboards(sbs);
 
-        if (project.storyboards?.length > 0) {
-          setStoryboards(project.storyboards);
-          setStage('done');
-          return;
+          const withImages = sbs.filter((sb: Storyboard) => sb.image_url);
+          setImageProgress({ current: withImages.length, total: totalCount });
+
+          if (withImages.length >= totalCount) {
+            setStage('done');
+            return;
+          }
+        } catch {
+          // continue polling
         }
 
-        if (!cancelled) {
-          setStage('storyboarding');
-          await new Promise((r) => setTimeout(r, POLL_INTERVAL));
-        }
+        await new Promise((r) => setTimeout(r, POLL_INTERVAL));
       }
     }
 
-    async function loadStoryboard() {
+    async function run() {
       try {
-        const projectRes = await fetch(`/api/projects/${projectId}`);
-        if (!projectRes.ok) throw new Error('项目不存在');
-        const project = await projectRes.json();
+        setStage('loading');
+        const project = await fetchProject();
+        const sbs: Storyboard[] = project.storyboards || [];
 
-        if (project.storyboards?.length > 0) {
-          setStoryboards(project.storyboards);
+        // All storyboards with images → done
+        if (sbs.length > 0 && sbs.every((sb: Storyboard) => sb.image_url)) {
+          setStoryboards(sbs);
+          setImageProgress({ current: sbs.length, total: sbs.length });
           setStage('done');
           return;
         }
 
+        // Storyboards exist but images not started → trigger image generation
+        if (sbs.length > 0 && !sbs.some((sb: Storyboard) => sb.image_url)) {
+          setStoryboards(sbs);
+          setImageProgress({ current: 0, total: sbs.length });
+          setStage('generating_images');
+
+          // Trigger image generation (fire and forget, we poll for results)
+          fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+          await pollForImages(sbs.length);
+          return;
+        }
+
+        // Some images already generated → continue polling
+        if (sbs.length > 0 && sbs.some((sb: Storyboard) => sb.image_url)) {
+          setStoryboards(sbs);
+          const withImages = sbs.filter((sb: Storyboard) => sb.image_url).length;
+          setImageProgress({ current: withImages, total: sbs.length });
+          setStage('generating_images');
+          await pollForImages(sbs.length);
+          return;
+        }
+
+        // No storyboards yet → generate them
         setStage('storyboarding');
 
-        // If already storyboarding (e.g. strict mode re-render), just poll
+        // If project is already being storyboarded, just poll
         if (project.status === 'storyboarding') {
-          await pollUntilDone();
+          while (!cancelled) {
+            const p = await fetchProject();
+            const storyboards = p.storyboards || [];
+            if (storyboards.length > 0) {
+              setStoryboards(storyboards);
+              setImageProgress({ current: 0, total: storyboards.length });
+              setStage('generating_images');
+
+              fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+              await pollForImages(storyboards.length);
+              return;
+            }
+            await new Promise((r) => setTimeout(r, POLL_INTERVAL));
+          }
           return;
         }
 
         // Trigger storyboard generation
         const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
         if (!storyRes.ok) {
-          await pollUntilDone();
+          // Fall back to polling
+          while (!cancelled) {
+            const p = await fetchProject();
+            const storyboards = p.storyboards || [];
+            if (storyboards.length > 0) {
+              setStoryboards(storyboards);
+              setImageProgress({ current: 0, total: storyboards.length });
+              setStage('generating_images');
+              fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+              await pollForImages(storyboards.length);
+              return;
+            }
+            await new Promise((r) => setTimeout(r, POLL_INTERVAL));
+          }
           return;
         }
+
         const data = await storyRes.json();
-        setStoryboards(data.storyboards);
-        setStage('done');
+        const generatedSbs: Storyboard[] = data.storyboards || [];
+        setStoryboards(generatedSbs);
+        setImageProgress({ current: 0, total: generatedSbs.length });
+        setStage('generating_images');
+
+        fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+        await pollForImages(generatedSbs.length);
       } catch (err) {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : '加载失败');
@@ -86,17 +151,23 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       }
     }
 
-    loadStoryboard();
+    run();
 
     return () => { cancelled = true; };
   }, [projectId]);
 
   const stageStatus = (target: 'storyboarding' | 'images' | 'video') => {
     if (target === 'storyboarding') {
-      if (stage === 'done') return 'completed';
+      if (stage === 'generating_images' || stage === 'done') return 'completed';
       if (stage === 'storyboarding' || stage === 'loading') return 'active';
       return 'waiting';
     }
+    if (target === 'images') {
+      if (stage === 'done') return 'completed';
+      if (stage === 'generating_images') return 'active';
+      return 'waiting';
+    }
+    // video
     return 'waiting';
   };
 
@@ -139,11 +210,25 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
                   >
                     {status === 'completed' ? '✓' : status === 'active' ? '⟳' : '·'}
                   </div>
-                  <div>
+                  <div className="flex-1">
                     <h3 className="font-medium">{s.label}</h3>
                     <p className={`text-sm ${status === 'active' ? 'text-indigo-300' : 'text-gray-400'}`}>
-                      {status === 'completed' ? '已完成' : status === 'active' ? '进行中...' : '等待中'}
+                      {status === 'completed'
+                        ? '已完成'
+                        : status === 'active'
+                        ? s.key === 'images' && imageProgress.total > 0
+                          ? `生成中 ${imageProgress.current}/${imageProgress.total}...`
+                          : '进行中...'
+                        : '等待中'}
                     </p>
+                    {status === 'active' && s.key === 'images' && imageProgress.total > 0 && (
+                      <div className="mt-2 h-1.5 w-full rounded-full bg-gray-700">
+                        <div
+                          className="h-1.5 rounded-full bg-indigo-500 transition-all duration-500"
+                          style={{ width: `${(imageProgress.current / imageProgress.total) * 100}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -165,7 +250,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         )}
 
         {/* 分镜列表 */}
-        {stage === 'done' && storyboards.length > 0 && (
+        {storyboards.length > 0 && (
           <section>
             <h2 className="mb-4 text-lg font-semibold">
               分镜列表（{storyboards.length} 个分镜）
@@ -181,26 +266,54 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
                       {sb.sequence}
                     </span>
                     <h3 className="font-medium">分镜 {sb.sequence}</h3>
+                    {sb.image_url && (
+                      <span className="ml-auto text-xs text-green-400">图片已生成</span>
+                    )}
                   </div>
 
-                  <div className="space-y-2 text-sm">
-                    <div>
-                      <span className="text-gray-400">场景：</span>
-                      <span className="text-gray-200">{sb.scene_description}</span>
+                  <div className="flex flex-col gap-4 lg:flex-row">
+                    {/* 图片区域 */}
+                    <div className="flex-shrink-0">
+                      {sb.image_url ? (
+                        <div className="relative h-48 w-48 overflow-hidden rounded-lg border border-gray-600">
+                          <Image
+                            src={sb.image_url}
+                            alt={`分镜 ${sb.sequence}`}
+                            fill
+                            className="object-cover"
+                            unoptimized
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex h-48 w-48 items-center justify-center rounded-lg border border-dashed border-gray-600 bg-gray-800">
+                          <div className="text-center text-gray-500">
+                            <div className="mb-1 text-2xl">🎨</div>
+                            <div className="text-xs">图片生成中...</div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div>
-                      <span className="text-gray-400">动作：</span>
-                      <span className="text-gray-200">{sb.character_action}</span>
-                    </div>
-                    {sb.dialogue && (
+
+                    {/* 文字描述 */}
+                    <div className="flex-1 space-y-2 text-sm">
                       <div>
-                        <span className="text-gray-400">对白：</span>
-                        <span className="text-yellow-300 italic">&ldquo;{sb.dialogue}&rdquo;</span>
+                        <span className="text-gray-400">场景：</span>
+                        <span className="text-gray-200">{sb.scene_description}</span>
                       </div>
-                    )}
-                    <div className="rounded bg-gray-800 px-3 py-2 text-gray-300">
-                      <span className="text-gray-500">画面提示词：</span>
-                      {sb.image_prompt}
+                      <div>
+                        <span className="text-gray-400">动作：</span>
+                        <span className="text-gray-200">{sb.character_action}</span>
+                      </div>
+                      {sb.dialogue && (
+                        <div>
+                          <span className="text-gray-400">对白：</span>
+                          <span className="text-yellow-300 italic">&ldquo;{sb.dialogue}&rdquo;</span>
+                        </div>
+                      )}
+                      <div className="rounded bg-gray-800 px-3 py-2 text-gray-300">
+                        <span className="text-gray-500">画面提示词：</span>
+                        {sb.image_prompt}
+                      </div>
                     </div>
                   </div>
                 </div>

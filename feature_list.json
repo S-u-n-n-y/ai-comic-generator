@@ -140,7 +140,7 @@
       "每张图片与对应分镜描述匹配显示",
       "所有图片加载完成后进入下一阶段"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
