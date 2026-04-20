@@ -326,3 +326,21 @@
 - 进度：20/20 功能全部完成
 - 前后端服务正常运行
 - 完整流程验证通过：首页 → 创建 → 分镜 → 图片 → 视频 → 预览
+
+## 会话 17 - 2026-04-20：功能 #21 后端项目列表和删除 API
+
+### 完成内容
+- 功能 #21: GET /api/projects 项目列表 + DELETE /api/projects/:id 删除项目 (passes: true)
+  - GET /api/projects：关联查询 projects + storyboards，提取首张图片为缩略图
+  - 返回字段：id, story_text, style, status, created_at, updated_at, thumbnail_url, storyboard_count
+  - 按 updated_at 倒序，limit 50
+  - DELETE /api/projects/:id：按 videos → storyboards → projects 顺序删除
+  - 不存在的项目返回 404
+  - curl 验证通过：列表返回正确数据，删除返回 404
+
+### 当前状态
+- 进度：21/22 功能完成
+- 前后端服务正常运行
+
+### 下一步
+- 实现功能 #22：全局导航栏 + 项目列表页 + 首页历史入口

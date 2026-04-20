@@ -226,5 +226,28 @@
       "查看分镜详情卡片"
     ],
     "passes": true
+  },
+  {
+    "category": "backend",
+    "description": "GET /api/projects 项目列表接口 + DELETE /api/projects/:id 删除项目接口",
+    "steps": [
+      "GET /api/projects 返回项目列表（含缩略图、分镜数、状态），按更新时间倒序",
+      "GET /api/projects 关联查询 storyboards 取第一张图片作为缩略图",
+      "DELETE /api/projects/:id 删除项目及其关联的分镜和视频",
+      "删除不存在的项目返回 404"
+    ],
+    "passes": true
+  },
+  {
+    "category": "ui",
+    "description": "全局导航栏 + 项目列表页（展示历史项目卡片，支持删除和跳转）+ 首页历史入口",
+    "steps": [
+      "所有页面顶部显示全局导航栏（新建创作 / 我的项目）",
+      "首页显示「查看历史项目」入口",
+      "/projects 页面展示项目卡片网格（缩略图、故事预览、状态、日期）",
+      "已完成项目点击跳转预览页，未完成跳转生成页",
+      "支持删除项目（hover 显示按钮，confirm 确认）"
+    ],
+    "passes": false
   }
 ]
