@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 
 interface Storyboard {
@@ -15,17 +15,18 @@ interface Storyboard {
 
 type Stage = 'loading' | 'storyboarding' | 'generating_images' | 'generating_video' | 'done' | 'error';
 
+const activeProjects = new Set<string>();
+
 export default function StoryboardView({ projectId }: { projectId: string }) {
   const [storyboards, setStoryboards] = useState<Storyboard[]>([]);
   const [stage, setStage] = useState<Stage>('loading');
   const [error, setError] = useState<string | null>(null);
   const [imageProgress, setImageProgress] = useState({ current: 0, total: 0 });
   const [overallProgress, setOverallProgress] = useState(0);
-  const initiated = useRef(false);
 
   useEffect(() => {
-    if (initiated.current) return;
-    initiated.current = true;
+    if (activeProjects.has(projectId)) return;
+    activeProjects.add(projectId);
 
     let cancelled = false;
     let es: EventSource | null = null;
@@ -261,6 +262,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       cancelled = true;
       es?.close();
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      activeProjects.delete(projectId);
     };
   }, [projectId]);
 

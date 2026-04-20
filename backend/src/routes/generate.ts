@@ -100,8 +100,8 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     return;
   }
 
-  if (project.status !== 'storyboarding') {
-    res.status(400).json({ error: `Project status is '${project.status}', expected 'storyboarding'` });
+  if (project.status !== 'storyboarding' && project.status !== 'generating_images') {
+    res.status(400).json({ error: `Project status is '${project.status}', expected 'storyboarding' or 'generating_images'` });
     return;
   }
 
@@ -117,16 +117,29 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     return;
   }
 
+  // 跳过已有图片的分镜（支持幂等重试）
+  const pendingStoryboards = storyboards.filter((sb) => !sb.image_url);
+  if (pendingStoryboards.length === 0) {
+    res.json({
+      message: 'Images already generated',
+      project_id: id,
+      storyboards,
+    });
+    return;
+  }
+
   // 更新项目状态为 generating_images
-  await supabase
-    .from('projects')
-    .update({ status: 'generating_images', updated_at: new Date().toISOString() })
-    .eq('id', id);
+  if (project.status !== 'generating_images') {
+    await supabase
+      .from('projects')
+      .update({ status: 'generating_images', updated_at: new Date().toISOString() })
+      .eq('id', id);
+  }
 
   try {
     // 逐个分镜调用 Seedream 4.5 生成图片
-    const updatedStoryboards = [];
-    for (const sb of storyboards) {
+    const updatedStoryboards = [...storyboards];
+    for (const sb of pendingStoryboards) {
       console.log(`Generating image for storyboard ${sb.sequence}/${storyboards.length}...`);
 
       const imageUrl = await generateImage(sb.image_prompt, project.style);
@@ -142,7 +155,8 @@ router.post('/:id/images', async (req: Request, res: Response) => {
       if (updateError) {
         console.error(`Failed to update storyboard ${sb.id}:`, updateError);
       } else {
-        updatedStoryboards.push(updated);
+        const idx = updatedStoryboards.findIndex((s) => s.id === sb.id);
+        if (idx >= 0) updatedStoryboards[idx] = updated;
       }
     }
 
@@ -177,8 +191,22 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     return;
   }
 
-  if (project.status !== 'generating_images') {
+  if (project.status !== 'generating_images' && project.status !== 'generating_video') {
     res.status(400).json({ error: `Project status is '${project.status}', expected 'generating_images'` });
+    return;
+  }
+
+  // 已经在生成视频 → 返回当前状态（幂等）
+  if (project.status === 'generating_video') {
+    const { data: existingVideos } = await supabase
+      .from('videos')
+      .select('*')
+      .eq('project_id', id);
+    res.json({
+      message: 'Video already generating',
+      project_id: id,
+      video: existingVideos?.[0] || null,
+    });
     return;
   }
 
