@@ -47,14 +47,25 @@ async function createVideoTask(
     generate_audio: false,
   };
 
-  const response = await fetch(ARK_TASK_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.doubao.apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+
+  let response: Response;
+  try {
+    response = await fetch(ARK_TASK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.doubao.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    throw new Error(err.name === 'AbortError' ? '视频任务创建超时，请稍后重试' : '网络连接失败，请检查网络后重试');
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -73,12 +84,27 @@ async function pollTaskStatus(taskId: string): Promise<TaskResponse> {
   const url = `${ARK_TASK_API_URL}/${taskId}`;
 
   for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${config.doubao.apiKey}`,
-      },
-    });
+    const controller = new AbortController();
+    const pollTimeout = setTimeout(() => controller.abort(), 15000);
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${config.doubao.apiKey}`,
+        },
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      clearTimeout(pollTimeout);
+      if (err.name === 'AbortError') {
+        throw new Error('视频状态查询超时，请稍后重试');
+      }
+      throw new Error('网络连接失败，请检查网络后重试');
+    } finally {
+      clearTimeout(pollTimeout);
+    }
 
     if (!response.ok) {
       const errorText = await response.text();

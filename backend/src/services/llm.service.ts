@@ -46,22 +46,33 @@ export async function generateStoryboard(
 故事文本：
 ${storyText}`;
 
-  const response = await fetch(ARK_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.doubao.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.doubao.modelEndpoint,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.7,
-      max_tokens: 4096,
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+
+  let response: Response;
+  try {
+    response = await fetch(ARK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.doubao.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.doubao.modelEndpoint,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.7,
+        max_tokens: 4096,
+      }),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    throw new Error(err.name === 'AbortError' ? '分镜拆解超时，请稍后重试' : '网络连接失败，请检查网络后重试');
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();

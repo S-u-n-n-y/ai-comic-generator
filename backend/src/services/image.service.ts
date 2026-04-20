@@ -18,19 +18,30 @@ export async function generateImage(
   const styleDesc = STYLE_MAP[style] || style;
   const fullPrompt = `${prompt}, ${styleDesc}`;
 
-  const response = await fetch(ARK_IMAGE_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.doubao.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.seedream.modelId,
-      prompt: fullPrompt,
-      size: '2048x2048',
-      response_format: 'url',
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120000);
+
+  let response: Response;
+  try {
+    response = await fetch(ARK_IMAGE_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.doubao.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.seedream.modelId,
+        prompt: fullPrompt,
+        size: '2048x2048',
+        response_format: 'url',
+      }),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    throw new Error(err.name === 'AbortError' ? '图片生成超时，请稍后重试' : '网络连接失败，请检查网络后重试');
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
