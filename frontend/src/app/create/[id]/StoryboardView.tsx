@@ -167,6 +167,14 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           return;
         }
 
+        // Failed → show error with retry
+        if (project.status === 'failed') {
+          setStoryboards(sbs);
+          setError('项目生成失败，请删除后重新创建');
+          setStage('error');
+          return;
+        }
+
         // Start SSE for real-time progress
         startSSE();
 
