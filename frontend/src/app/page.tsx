@@ -47,12 +47,7 @@ export default function Home() {
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-gray-950 text-white">
-      <header className="w-full max-w-4xl px-6 py-8">
-        <h1 className="text-3xl font-bold">AI漫剧生成器</h1>
-        <p className="mt-2 text-gray-400">输入故事，选择风格，AI自动生成分镜漫剧视频</p>
-      </header>
-
-      <main className="w-full max-w-4xl flex-1 px-6 pb-16">
+      <main className="w-full max-w-4xl flex-1 px-6 py-8 pb-16">
         {/* 故事输入区 */}
         <section className="mb-8">
           <label htmlFor="story" className="mb-2 block text-sm font-medium text-gray-300">
@@ -116,6 +111,14 @@ export default function Home() {
         {error && (
           <p className="mt-2 text-center text-sm text-red-400">{error}</p>
         )}
+        <div className="mt-4 text-center">
+          <a
+            href="/projects"
+            className="inline-flex items-center gap-1.5 text-sm text-gray-400 transition-colors hover:text-indigo-400"
+          >
+            查看历史项目
+          </a>
+        </div>
         {!isValid && !error && (
           <p className="mt-2 text-center text-sm text-gray-500">
             {!selectedStyle && charCount >= MIN_LENGTH && '请选择一个画面风格'}

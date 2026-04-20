@@ -344,3 +344,28 @@
 
 ### 下一步
 - 实现功能 #22：全局导航栏 + 项目列表页 + 首页历史入口
+
+## 会话 17（续）- 2026-04-20：功能 #22 全局导航 + 项目列表页
+
+### 完成内容
+- 功能 #22: 全局导航栏 + 项目列表页 + 首页历史入口 (passes: true)
+  - 新增 `frontend/src/lib/types.ts`：ProjectListItem 等共享类型
+  - 新增 `frontend/src/lib/api.ts`：fetchProjects() + deleteProject() 封装
+  - 新增 `frontend/src/components/Navbar.tsx`：全局导航栏（新建创作/我的项目）
+  - 修改 `frontend/src/app/layout.tsx`：注入 Navbar
+  - 修改 `frontend/src/app/page.tsx`：删除重复 header，添加"查看历史项目"链接
+  - 新增 `frontend/src/app/projects/page.tsx`：项目列表页
+    - 卡片网格（3列）：缩略图 + 故事预览 + 状态标签 + 风格/分镜数/日期
+    - 已完成项目跳转预览页，未完成跳转生成页
+    - hover 显示删除按钮（confirm 确认）
+    - 空列表引导页 + 加载状态 + 错误重试
+  - Playwright 浏览器验证通过：
+    - 首页导航栏正确显示，无重复 header
+    - "查看历史项目"链接存在
+    - 项目列表页展示历史项目卡片
+    - 导航高亮正确（首页=新建创作，列表页/预览页=我的项目）
+    - 已完成项目点击跳转预览页正常
+
+### 当前状态
+- 进度：22/22 功能全部完成
+- 前后端服务正常运行

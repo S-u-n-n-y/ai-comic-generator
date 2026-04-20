@@ -248,6 +248,6 @@
       "已完成项目点击跳转预览页，未完成跳转生成页",
       "支持删除项目（hover 显示按钮，confirm 确认）"
     ],
-    "passes": false
+    "passes": true
   }
 ]
