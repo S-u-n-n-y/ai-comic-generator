@@ -210,7 +210,7 @@
       "视频生成后 videos 表有记录和 video_url",
       "GET /api/projects/:id 能返回完整数据"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "e2e",

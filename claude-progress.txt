@@ -283,3 +283,27 @@
 
 ### 下一步
 - 实现功能 #19：Supabase 数据持久化完整验证
+
+## 会话 15 - 2026-04-20：功能 #19 数据持久化完整验证
+
+### 完成内容
+- 功能 #19: Supabase 数据持久化完整验证 (passes: true)
+  - 审查后端数据持久化代码，发现并修复3个问题：
+    1. 视频记录插入失败时改为抛出异常（原为静默忽略）
+    2. 视频记录更新去掉冗余的 null 检查（insert 失败直接抛错）
+    3. 视频失败状态更新改为精确匹配 video ID（原用 project_id 可能误更新）
+  - 端到端 API 验证（创建项目 → 分镜拆解 → 图片生成 → 视频生成）：
+    - 创建项目：projects 表有记录，status=created
+    - 分镜拆解：storyboards 表4条记录，所有字段完整（scene_description/character_action/dialogue/image_prompt）
+    - 图片生成：storyboards 的 image_url 全部更新为有效 URL
+    - 视频生成：videos 表有记录，video_url 和 duration(12秒) 正确
+    - 查询接口：GET /api/projects/:id 返回完整嵌套数据（project + storyboards + video）
+  - Playwright 浏览器验证通过：预览页显示视频播放器 + 4个分镜卡片 + 下载视频按钮
+
+### 当前状态
+- 进度：19/20 功能完成
+- 前后端服务正常运行
+- 数据持久化完整：projects → storyboards → videos 三表关联正确
+
+### 下一步
+- 实现功能 #20：端到端流程验证（从故事输入到视频预览的完整流程走通）

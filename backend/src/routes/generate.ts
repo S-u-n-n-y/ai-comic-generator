@@ -223,24 +223,23 @@ router.post('/:id/video', async (req: Request, res: Response) => {
       .select()
       .single();
 
-    if (videoInsertError) {
+    if (videoInsertError || !videoRecord) {
       console.error('Failed to create video record:', videoInsertError);
+      throw new Error('Failed to create video record in database');
     }
 
     // 调用 Seedance 1.5 pro 生成视频
     const { videoUrl, duration } = await generateVideo(imageUrls, videoPrompt);
 
     // 更新视频记录
-    if (videoRecord) {
-      await supabase
-        .from('videos')
-        .update({
-          video_url: videoUrl,
-          duration: duration || null,
-          status: 'completed',
-        })
-        .eq('id', videoRecord.id);
-    }
+    await supabase
+      .from('videos')
+      .update({
+        video_url: videoUrl,
+        duration: duration || null,
+        status: 'completed',
+      })
+      .eq('id', videoRecord.id);
 
     // 更新项目状态为 completed
     await supabase
@@ -264,6 +263,7 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     await supabase
       .from('videos')
       .update({ status: 'failed' })
+      .eq('id', videoRecord?.id)
       .eq('project_id', id);
 
     res.status(500).json({ error: 'Video generation failed', detail: err.message });
