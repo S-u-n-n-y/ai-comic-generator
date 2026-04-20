@@ -132,7 +132,7 @@ export default function ProjectsPage() {
                   </div>
                   <button
                     onClick={(e) => handleDelete(project.id, e)}
-                    className="mt-2 text-xs text-gray-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-400"
+                    className="mt-2 text-xs text-gray-500 transition-colors hover:text-red-400"
                   >
                     删除
                   </button>
