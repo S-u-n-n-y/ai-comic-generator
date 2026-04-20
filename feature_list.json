@@ -186,7 +186,7 @@
       "视频合成时推送 { stage: 'generating_video', progress: 90 }",
       "完成时推送 { stage: 'completed', progress: 100 }"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "ui",

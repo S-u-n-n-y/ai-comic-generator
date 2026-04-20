@@ -275,13 +275,83 @@ router.get('/:id/status', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
 
-  // TODO: 实时推送进度
-  const data = JSON.stringify({ stage: 'created', progress: 0 });
-  res.write(`data: ${data}\n\n`);
+  let closed = false;
+  let lastPayload = '';
+
+  const send = (data: object) => {
+    const payload = JSON.stringify(data);
+    if (payload === lastPayload) return;
+    lastPayload = payload;
+    res.write(`data: ${payload}\n\n`);
+  };
+
+  const poll = async () => {
+    if (closed) return;
+
+    try {
+      const { data: project } = await supabase
+        .from('projects')
+        .select('id, status')
+        .eq('id', req.params.id)
+        .single();
+
+      if (!project) {
+        send({ stage: 'not_found', progress: 0 });
+        closed = true;
+        res.end();
+        return;
+      }
+
+      const status = project.status;
+
+      if (status === 'created') {
+        send({ stage: 'created', progress: 0 });
+      } else if (status === 'storyboarding') {
+        const { data: storyboards } = await supabase
+          .from('storyboards')
+          .select('id')
+          .eq('project_id', req.params.id);
+        const total = storyboards?.length ?? 0;
+        send({ stage: 'storyboarding', progress: 30, total });
+      } else if (status === 'generating_images') {
+        const { data: storyboards } = await supabase
+          .from('storyboards')
+          .select('id, image_url')
+          .eq('project_id', req.params.id)
+          .order('sequence', { ascending: true });
+        const total = storyboards?.length ?? 0;
+        const current = storyboards?.filter((s) => s.image_url).length ?? 0;
+        const progress = total > 0 ? 30 + Math.round((current / total) * 30) : 30;
+        send({ stage: 'generating_images', progress, current, total });
+      } else if (status === 'generating_video') {
+        send({ stage: 'generating_video', progress: 90 });
+      } else if (status === 'completed') {
+        send({ stage: 'completed', progress: 100 });
+        closed = true;
+        res.end();
+        return;
+      } else if (status === 'failed') {
+        send({ stage: 'failed', progress: 0 });
+        closed = true;
+        res.end();
+        return;
+      }
+    } catch (err) {
+      console.error('SSE poll error:', err);
+    }
+
+    if (!closed) {
+      setTimeout(poll, 2000);
+    }
+  };
+
+  poll();
 
   req.on('close', () => {
-    res.end();
+    closed = true;
   });
 });
 
