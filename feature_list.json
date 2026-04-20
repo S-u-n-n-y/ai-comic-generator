@@ -198,7 +198,7 @@
       "已完成阶段显示勾选",
       "进度百分比实时更新"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "category": "backend",
