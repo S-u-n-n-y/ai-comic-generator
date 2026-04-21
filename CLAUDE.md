@@ -37,8 +37,8 @@ backend/     - Node.js + Express + TypeScript (端口 4000)
 - LLM 分镜拆解：火山引擎豆包大模型
 - 图片生成：火山引擎 Seedream 4.5
 - 视频生成：火山引擎 Seedance 1.5 pro
-- 数据库：Supabase (PostgreSQL)
+- 数据库：MySQL 8.4.5（本地 localhost:3306）
 
 ## 环境变量
 
-配置在 `.env` 文件中，包括火山引擎 AK/SK、豆包 API Key、Supabase 连接信息。
+配置在 `.env` 文件中，包括火山引擎 AK/SK、豆包 API Key、MySQL 连接信息。

@@ -402,3 +402,31 @@
 ### 当前状态
 - 进度：23/23 功能全部完成
 - 前后端服务正常运行
+
+## 会话 19 - 2026-04-21：Supabase → MySQL 迁移
+
+### 完成内容
+- 将后端数据库从 Supabase（PostgreSQL）迁移到本地 MySQL 8.4.5（localhost:3306, root/root）
+- 移除 `@supabase/supabase-js` 依赖，添加 `mysql2` 驱动
+- 新建 `backend/src/db/database.ts`：使用 `mysql2/promise` 连接池替代 Supabase 客户端
+- 删除 `backend/src/db/supabase.ts`
+- 重写 `backend/src/routes/projects.ts`：所有 Supabase 链式调用改为 `pool.query(sql, params)`
+  - UUID 主键用 `uuid` 包预生成（MySQL LAST_INSERT_ID 不适用于 varchar 列）
+  - 无 `RETURNING *`，INSERT 后单独 SELECT 获取数据
+- 重写 `backend/src/routes/generate.ts`：分镜/图片/视频/SSE 全部改用 MySQL 查询
+  - 占位符从 PostgreSQL `$1` 改为 MySQL `?`
+  - 批量 INSERT storyboards 用多行 VALUES 语法
+  - 并发图片生成（max 3）保持不变
+  - SSE 轮询 2 秒间隔不变
+- 修复 `created_at` 缺失问题：INSERT 语句显式加入 `NOW()` 时间戳
+  - projects/storyboards/videos 三张表的 created_at 均无 DEFAULT 值
+- 更新配置：`.env`、`.env.example`、`config/index.ts` 替换 Supabase 为 MySQL 配置
+- Playwright 浏览器验证通过：
+  - 首页 → 创建项目 → 分镜拆解（9个分镜）→ 图片生成（9张）→ 视频生成（外部API失败，非迁移问题）
+  - 已完成项目预览页正常（视频播放 + 分镜卡片）
+  - 项目列表页正常（4个项目卡片、缩略图、状态标签、日期）
+
+### 当前状态
+- 进度：23/23 功能全部完成
+- 数据库已从 Supabase 迁移到本地 MySQL 8.4.5
+- 前后端服务正常运行

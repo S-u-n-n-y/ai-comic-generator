@@ -15,10 +15,12 @@ export const config = {
     apiKey: process.env.DOUBAO_API_KEY || '',
     modelEndpoint: process.env.DOUBAO_MODEL_ENDPOINT || '',
   },
-  supabase: {
-    url: process.env.SUPABASE_URL || '',
-    anonKey: process.env.SUPABASE_ANON_KEY || '',
-    serviceKey: process.env.SUPABASE_SERVICE_KEY || '',
+  database: {
+    host: process.env.DB_HOST || 'localhost',
+    port: parseInt(process.env.DB_PORT || '3306'),
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || 'root',
+    database: process.env.DB_NAME || 'ai-comic-generator',
   },
   seedream: {
     modelId: process.env.SEEDREAM_MODEL_ID || 'doubao-seedream-4-5-251128',

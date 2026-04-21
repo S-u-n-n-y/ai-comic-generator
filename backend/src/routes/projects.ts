@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { supabase } from '../db/supabase';
+import { v4 as uuidv4 } from 'uuid';
+import { pool } from '../db/database';
 
 const router = Router();
 
@@ -11,120 +12,107 @@ router.post('/', async (req: Request, res: Response) => {
     return;
   }
 
-  const { data, error } = await supabase
-    .from('projects')
-    .insert({ story_text, style, status: 'created' })
-    .select()
-    .single();
-
-  if (error) {
+  try {
+    const id = uuidv4();
+    await pool.query(
+      'INSERT INTO projects (id, story_text, style, status, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
+      [id, story_text, style, 'created']
+    );
+    const [rows]: any = await pool.query('SELECT * FROM projects WHERE id = ? LIMIT 1', [id]);
+    res.status(201).json(rows[0]);
+  } catch (error) {
     console.error('Failed to create project:', error);
     res.status(500).json({ error: 'Failed to create project' });
-    return;
   }
-
-  res.status(201).json(data);
 });
 
 // GET /api/projects - 获取项目列表（含缩略图）
 router.get('/', async (_req: Request, res: Response) => {
-  const { data, error } = await supabase
-    .from('projects')
-    .select(`
-      id, story_text, style, status, created_at, updated_at,
-      storyboards:storyboards(id, sequence, image_url)
-    `)
-    .order('updated_at', { ascending: false })
-    .limit(50);
+  try {
+    const [projects]: any = await pool.query(
+      'SELECT id, story_text, style, status, created_at, updated_at FROM projects ORDER BY updated_at DESC LIMIT 50'
+    );
 
-  if (error) {
+    const result = [];
+    for (const p of projects) {
+      const [storyboards]: any = await pool.query(
+        'SELECT id, sequence, image_url FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
+        [p.id]
+      );
+      const firstImage = storyboards.find((sb: any) => sb.image_url);
+      result.push({
+        id: p.id,
+        story_text: p.story_text,
+        style: p.style,
+        status: p.status,
+        created_at: p.created_at,
+        updated_at: p.updated_at,
+        thumbnail_url: firstImage?.image_url || null,
+        storyboard_count: storyboards.length,
+      });
+    }
+
+    res.json(result);
+  } catch (error) {
     console.error('Failed to fetch projects:', error);
     res.status(500).json({ error: 'Failed to fetch projects' });
-    return;
   }
-
-  const projects = (data || []).map((p: any) => {
-    const firstImage = (p.storyboards || []).find((sb: any) => sb.image_url);
-    return {
-      id: p.id,
-      story_text: p.story_text,
-      style: p.style,
-      status: p.status,
-      created_at: p.created_at,
-      updated_at: p.updated_at,
-      thumbnail_url: firstImage?.image_url || null,
-      storyboard_count: p.storyboards?.length || 0,
-    };
-  });
-
-  res.json(projects);
 });
 
 // DELETE /api/projects/:id - 删除项目（含关联的分镜和视频）
 router.delete('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  const { data: project } = await supabase
-    .from('projects')
-    .select('id')
-    .eq('id', id)
-    .single();
+  try {
+    const [projects]: any = await pool.query('SELECT id FROM projects WHERE id = ? LIMIT 1', [id]);
+    if (projects.length === 0) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
 
-  if (!project) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
-  }
+    await pool.query('DELETE FROM videos WHERE project_id = ?', [id]);
+    await pool.query('DELETE FROM storyboards WHERE project_id = ?', [id]);
+    await pool.query('DELETE FROM projects WHERE id = ?', [id]);
 
-  const { error: videoErr } = await supabase.from('videos').delete().eq('project_id', id);
-  const { error: sbErr } = await supabase.from('storyboards').delete().eq('project_id', id);
-  if (videoErr) console.error('Failed to delete videos:', videoErr);
-  if (sbErr) console.error('Failed to delete storyboards:', sbErr);
-
-  const { error: deleteError } = await supabase
-    .from('projects')
-    .delete()
-    .eq('id', id);
-
-  if (deleteError) {
-    console.error('Failed to delete project:', deleteError);
+    res.json({ message: 'Project deleted successfully' });
+  } catch (error) {
+    console.error('Failed to delete project:', error);
     res.status(500).json({ error: 'Failed to delete project' });
-    return;
   }
-
-  res.json({ message: 'Project deleted successfully' });
 });
 
 // GET /api/projects/:id - 获取项目详情（含分镜和视频）
 router.get('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  const { data: project, error: projectError } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('id', id)
-    .single();
+  try {
+    const [projects]: any = await pool.query('SELECT * FROM projects WHERE id = ? LIMIT 1', [id]);
+    if (projects.length === 0) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
 
-  if (projectError || !project) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
+    const project = projects[0];
+
+    const [storyboards]: any = await pool.query(
+      'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
+      [id]
+    );
+
+    const [videos]: any = await pool.query(
+      'SELECT * FROM videos WHERE project_id = ?',
+      [id]
+    );
+
+    res.json({
+      ...project,
+      storyboards: storyboards || [],
+      video: videos?.[0] || null,
+    });
+  } catch (error) {
+    console.error('Failed to fetch project:', error);
+    res.status(500).json({ error: 'Failed to fetch project' });
   }
-
-  const { data: storyboards } = await supabase
-    .from('storyboards')
-    .select('*')
-    .eq('project_id', id)
-    .order('sequence', { ascending: true });
-
-  const { data: videos } = await supabase
-    .from('videos')
-    .select('*')
-    .eq('project_id', id);
-
-  res.json({
-    ...project,
-    storyboards: storyboards || [],
-    video: videos?.[0] || null,
-  });
 });
 
 export default router;
