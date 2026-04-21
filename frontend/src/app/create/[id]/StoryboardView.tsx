@@ -23,6 +23,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [imageProgress, setImageProgress] = useState({ current: 0, total: 0 });
   const [overallProgress, setOverallProgress] = useState(0);
+  const [videoElapsed, setVideoElapsed] = useState(0);
 
   useEffect(() => {
     if (activeProjects.has(projectId)) return;
@@ -45,7 +46,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       es = new EventSource(`${sseBase}/api/projects/${projectId}/status`);
 
       es.onmessage = (event) => {
-        let data: { stage: string; progress: number; current?: number; total?: number };
+        let data: { stage: string; progress: number; current?: number; total?: number; elapsed?: number };
         try {
           data = JSON.parse(event.data);
         } catch {
@@ -81,6 +82,9 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         }
         if (data.stage === 'storyboarding' && data.total) {
           setImageProgress({ current: 0, total: data.total });
+        }
+        if (data.stage === 'generating_video' && data.elapsed != null) {
+          setVideoElapsed(data.elapsed);
         }
 
         if (data.stage === 'completed') {
@@ -387,7 +391,9 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
                           : status === 'active'
                           ? s.key === 'images' && imageProgress.total > 0
                             ? `${imageProgress.current}/${imageProgress.total} (${progress}%)`
-                            : '进行中...'
+                            : s.key === 'video' && videoElapsed > 0
+                              ? `已等待 ${videoElapsed}s...`
+                              : '进行中...'
                           : '等待中'}
                       </span>
                     </div>

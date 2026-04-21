@@ -137,28 +137,35 @@ router.post('/:id/images', async (req: Request, res: Response) => {
   }
 
   try {
-    // 逐个分镜调用 Seedream 4.5 生成图片
+    // 并发生成图片（最多 3 个同时）
     const updatedStoryboards = [...storyboards];
+    const executing = new Set<Promise<void>>();
+
     for (const sb of pendingStoryboards) {
-      console.log(`Generating image for storyboard ${sb.sequence}/${storyboards.length}...`);
+      const p = (async () => {
+        console.log(`Generating image for storyboard ${sb.sequence}/${storyboards.length}...`);
+        const imageUrl = await generateImage(sb.image_prompt, project.style);
+        const { data: updated, error: updateError } = await supabase
+          .from('storyboards')
+          .update({ image_url: imageUrl })
+          .eq('id', sb.id)
+          .select()
+          .single();
 
-      const imageUrl = await generateImage(sb.image_prompt, project.style);
+        if (updateError) {
+          console.error(`Failed to update storyboard ${sb.id}:`, updateError);
+        } else {
+          const idx = updatedStoryboards.findIndex((s) => s.id === sb.id);
+          if (idx >= 0) updatedStoryboards[idx] = updated;
+        }
+      })();
 
-      // 更新分镜的 image_url
-      const { data: updated, error: updateError } = await supabase
-        .from('storyboards')
-        .update({ image_url: imageUrl })
-        .eq('id', sb.id)
-        .select()
-        .single();
-
-      if (updateError) {
-        console.error(`Failed to update storyboard ${sb.id}:`, updateError);
-      } else {
-        const idx = updatedStoryboards.findIndex((s) => s.id === sb.id);
-        if (idx >= 0) updatedStoryboards[idx] = updated;
-      }
+      executing.add(p);
+      p.finally(() => executing.delete(p));
+      if (executing.size >= 3) await Promise.race(executing);
     }
+
+    await Promise.all(executing);
 
     res.json({
       message: 'Images generated successfully',
@@ -308,6 +315,7 @@ router.get('/:id/status', (req: Request, res: Response) => {
 
   let closed = false;
   let lastPayload = '';
+  let videoStartTime: number | null = null;
 
   const send = (data: object) => {
     const payload = JSON.stringify(data);
@@ -335,6 +343,8 @@ router.get('/:id/status', (req: Request, res: Response) => {
 
       const status = project.status;
 
+      if (status !== 'generating_video') videoStartTime = null;
+
       if (status === 'created') {
         send({ stage: 'created', progress: 0 });
       } else if (status === 'storyboarding') {
@@ -355,7 +365,9 @@ router.get('/:id/status', (req: Request, res: Response) => {
         const progress = total > 0 ? 30 + Math.round((current / total) * 30) : 30;
         send({ stage: 'generating_images', progress, current, total });
       } else if (status === 'generating_video') {
-        send({ stage: 'generating_video', progress: 90 });
+        if (!videoStartTime) videoStartTime = Date.now();
+        const elapsed = Math.round((Date.now() - videoStartTime) / 1000);
+        send({ stage: 'generating_video', progress: 90, elapsed, _ts: Date.now() });
       } else if (status === 'completed') {
         send({ stage: 'completed', progress: 100 });
         closed = true;

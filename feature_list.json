@@ -249,5 +249,15 @@
       "支持删除项目（hover 显示按钮，confirm 确认）"
     ],
     "passes": true
+  },
+  {
+    "category": "backend",
+    "description": "图片并行生成优化 + 视频阶段 SSE 进度去重修复",
+    "steps": [
+      "图片生成改为并发（最多 3 个同时），缩短生成时间",
+      "SSE 视频阶段 payload 加时间戳打破去重，推送 elapsed 时间",
+      "前端视频阶段显示已等待时间提示"
+    ],
+    "passes": true
   }
 ]
