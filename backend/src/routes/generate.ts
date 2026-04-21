@@ -241,6 +241,7 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     .update({ status: 'generating_video', updated_at: new Date().toISOString() })
     .eq('id', id);
 
+  let videoRecord: any;
   try {
     // 构建提示词：融合所有分镜的场景描述
     const promptParts = storyboards.map(
@@ -249,7 +250,7 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     const videoPrompt = `Create a cinematic comic video transitioning through these scenes: ${promptParts.join(' | ')}`;
 
     // 创建视频记录
-    const { data: videoRecord, error: videoInsertError } = await supabase
+    const { data: record, error: videoInsertError } = await supabase
       .from('videos')
       .insert({
         project_id: id,
@@ -258,6 +259,7 @@ router.post('/:id/video', async (req: Request, res: Response) => {
       .select()
       .single();
 
+    videoRecord = record;
     if (videoInsertError || !videoRecord) {
       console.error('Failed to create video record:', videoInsertError);
       throw new Error('Failed to create video record in database');
