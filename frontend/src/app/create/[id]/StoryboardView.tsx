@@ -32,6 +32,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
     let cancelled = false;
     let es: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempts = 0;
+    const MAX_RECONNECT = 10;
 
     async function fetchProject() {
       const res = await fetch(`/api/projects/${projectId}`);
@@ -65,6 +67,12 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           es?.close();
           return;
         }
+        if (data.stage === 'timeout') {
+          setError('连接超时，请刷新页面重试');
+          setStage('error');
+          es?.close();
+          return;
+        }
 
         const stageMap: Record<string, Stage> = {
           created: 'loading',
@@ -91,14 +99,18 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           es?.close();
           refreshStoryboards();
           setTimeout(() => {
-            if (!cancelled) window.location.href = `/preview/${projectId}`;
+            if (!cancelled) {
+              activeProjects.delete(projectId);
+              window.location.href = `/preview/${projectId}`;
+            }
           }, 1500);
         }
       };
 
       es.onerror = () => {
         es?.close();
-        if (!cancelled) {
+        if (!cancelled && reconnectAttempts < MAX_RECONNECT) {
+          reconnectAttempts++;
           reconnectTimer = setTimeout(startSSE, 3000);
         }
       };
@@ -147,7 +159,10 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           if (project.video?.video_url || project.status === 'completed') {
             setStage('done');
             setTimeout(() => {
-              if (!cancelled) window.location.href = `/preview/${projectId}`;
+              if (!cancelled) {
+                activeProjects.delete(projectId);
+                window.location.href = `/preview/${projectId}`;
+              }
             }, 1500);
             return;
           }
@@ -167,6 +182,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
         // Already completed → redirect
         if (project.status === 'completed' && project.video?.video_url) {
+          activeProjects.delete(projectId);
           window.location.href = `/preview/${projectId}`;
           return;
         }

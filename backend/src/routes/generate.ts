@@ -140,6 +140,7 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     // 并发生成图片（最多 3 个同时）
     const updatedStoryboards = [...storyboards];
     const executing = new Set<Promise<void>>();
+    let failedCount = 0;
 
     for (const sb of pendingStoryboards) {
       const p = (async () => {
@@ -154,6 +155,7 @@ router.post('/:id/images', async (req: Request, res: Response) => {
 
         if (updateError) {
           console.error(`Failed to update storyboard ${sb.id}:`, updateError);
+          failedCount++;
         } else {
           const idx = updatedStoryboards.findIndex((s) => s.id === sb.id);
           if (idx >= 0) updatedStoryboards[idx] = updated;
@@ -161,17 +163,27 @@ router.post('/:id/images', async (req: Request, res: Response) => {
       })();
 
       executing.add(p);
+      p.catch(() => { failedCount++; });
       p.finally(() => executing.delete(p));
       if (executing.size >= 3) await Promise.race(executing);
     }
 
-    await Promise.all(executing);
+    await Promise.allSettled(executing);
 
-    res.json({
-      message: 'Images generated successfully',
-      project_id: id,
-      storyboards: updatedStoryboards,
-    });
+    if (failedCount > 0) {
+      res.json({
+        message: `${pendingStoryboards.length - failedCount}/${pendingStoryboards.length} images generated`,
+        project_id: id,
+        storyboards: updatedStoryboards,
+        warnings: [`${failedCount} image(s) failed to generate`],
+      });
+    } else {
+      res.json({
+        message: 'Images generated successfully',
+        project_id: id,
+        storyboards: updatedStoryboards,
+      });
+    }
   } catch (err: any) {
     console.error('Image generation failed:', err);
     await supabase
@@ -318,6 +330,8 @@ router.get('/:id/status', (req: Request, res: Response) => {
   let closed = false;
   let lastPayload = '';
   let videoStartTime: number | null = null;
+  const startTime = Date.now();
+  const MAX_SSE_DURATION = 30 * 60 * 1000; // 30 minutes
 
   const send = (data: object) => {
     const payload = JSON.stringify(data);
@@ -328,6 +342,12 @@ router.get('/:id/status', (req: Request, res: Response) => {
 
   const poll = async () => {
     if (closed) return;
+    if (Date.now() - startTime > MAX_SSE_DURATION) {
+      send({ stage: 'timeout', progress: 0 });
+      closed = true;
+      res.end();
+      return;
+    }
 
     try {
       const { data: project } = await supabase

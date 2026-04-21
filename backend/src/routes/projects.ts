@@ -75,8 +75,11 @@ router.delete('/:id', async (req: Request, res: Response) => {
     return;
   }
 
-  await supabase.from('videos').delete().eq('project_id', id);
-  await supabase.from('storyboards').delete().eq('project_id', id);
+  const { error: videoErr } = await supabase.from('videos').delete().eq('project_id', id);
+  const { error: sbErr } = await supabase.from('storyboards').delete().eq('project_id', id);
+  if (videoErr) console.error('Failed to delete videos:', videoErr);
+  if (sbErr) console.error('Failed to delete storyboards:', sbErr);
+
   const { error: deleteError } = await supabase
     .from('projects')
     .delete()

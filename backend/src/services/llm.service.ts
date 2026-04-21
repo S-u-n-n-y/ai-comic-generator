@@ -79,7 +79,7 @@ ${storyText}`;
     throw new Error(`Doubao API error: ${response.status} - ${errorText}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
 
   if (!content) {
@@ -104,7 +104,12 @@ function parseStoryboardResponse(content: string): StoryboardPanel[] {
     jsonStr = arrayMatch[0];
   }
 
-  const panels = JSON.parse(jsonStr);
+  let panels: any[];
+  try {
+    panels = JSON.parse(jsonStr);
+  } catch {
+    throw new Error('LLM 返回了无法解析的内容，请重试');
+  }
 
   if (!Array.isArray(panels) || panels.length === 0) {
     throw new Error('LLM did not return a valid storyboard array');
