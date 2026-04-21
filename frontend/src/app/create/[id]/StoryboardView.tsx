@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 
 interface Storyboard {
@@ -24,6 +24,9 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
   const [imageProgress, setImageProgress] = useState({ current: 0, total: 0 });
   const [overallProgress, setOverallProgress] = useState(0);
   const [videoElapsed, setVideoElapsed] = useState(0);
+  const [retryKey, setRetryKey] = useState(0);
+  const [failedStage, setFailedStage] = useState<'storyboarding' | 'images' | 'video' | null>(null);
+  const failedStageRef = useRef<'storyboarding' | 'images' | 'video' | null>(null);
 
   useEffect(() => {
     if (activeProjects.has(projectId)) return;
@@ -44,6 +47,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
     // --- SSE for real-time progress display ---
     // Next.js rewrites buffer SSE responses, so connect directly to backend
     const sseBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    let lastSseStage = 'loading';
     function startSSE() {
       es = new EventSource(`${sseBase}/api/projects/${projectId}/status`);
 
@@ -62,8 +66,27 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           return;
         }
         if (data.stage === 'failed') {
-          setError('项目生成失败，请检查后端服务是否正常');
-          setStage('error');
+          const fs: 'storyboarding' | 'images' | 'video' =
+            failedStageRef.current || (
+            lastSseStage === 'generating_images' ? 'images'
+            : lastSseStage === 'generating_video' ? 'video'
+            : 'storyboarding');
+          failedStageRef.current = fs;
+          setFailedStage(fs);
+          fetchProject().then((p) => {
+            const sbs = p.storyboards || [];
+            setStoryboards(sbs);
+            const imgCount = sbs.filter((sb: Storyboard) => sb.image_url).length;
+            setError(
+              fs === 'storyboarding' ? '分镜拆解失败'
+              : fs === 'images' ? `图片生成失败（${imgCount}/${sbs.length} 成功）`
+              : '视频合成失败'
+            );
+            setStage('error');
+          }).catch(() => {
+            setError('项目生成失败');
+            setStage('error');
+          });
           es?.close();
           return;
         }
@@ -82,7 +105,10 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           completed: 'done',
         };
         const newStage = stageMap[data.stage];
-        if (newStage) setStage(newStage);
+        if (newStage) {
+          lastSseStage = data.stage;
+          setStage(newStage);
+        }
         setOverallProgress(data.progress ?? 0);
 
         if (data.stage === 'generating_images') {
@@ -187,11 +213,62 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           return;
         }
 
-        // Failed → show error with retry
+        // Failed → determine failed stage and either show error or retry
         if (project.status === 'failed') {
           setStoryboards(sbs);
-          setError('项目生成失败，请删除后重新创建');
-          setStage('error');
+          const fs: 'storyboarding' | 'images' | 'video' =
+            sbs.length === 0 ? 'storyboarding'
+            : !sbs.every((sb: Storyboard) => sb.image_url) ? 'images'
+            : 'video';
+          failedStageRef.current = fs;
+          setFailedStage(fs);
+
+          const imgCount = sbs.filter((sb: Storyboard) => sb.image_url).length;
+          const errMsg =
+            fs === 'storyboarding' ? '分镜拆解失败'
+            : fs === 'images' ? `图片生成失败（${imgCount}/${sbs.length} 成功）`
+            : '视频合成失败';
+
+          if (retryKey === 0) {
+            setError(errMsg);
+            setStage('error');
+            return;
+          }
+
+          // Retry: call the appropriate API and continue pipeline
+          setError(null);
+          lastSseStage = fs === 'storyboarding' ? 'storyboarding'
+            : fs === 'images' ? 'generating_images' : 'generating_video';
+          startSSE();
+          try {
+            if (fs === 'storyboarding') {
+              const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
+              if (!storyRes.ok) {
+                let detail = '分镜拆解失败';
+                try { const err = await storyRes.json(); if (err.detail) detail = err.detail; } catch {}
+                throw new Error(detail);
+              }
+              const data = await storyRes.json();
+              const generatedSbs: Storyboard[] = data.storyboards || [];
+              setStoryboards(generatedSbs);
+              setImageProgress({ current: 0, total: generatedSbs.length });
+              fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+              await pollForImages(generatedSbs.length);
+              await waitForVideo();
+            } else if (fs === 'images') {
+              setImageProgress({ current: imgCount, total: sbs.length });
+              fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+              await pollForImages(sbs.length);
+              await waitForVideo();
+            } else {
+              setImageProgress({ current: sbs.length, total: sbs.length });
+              await waitForVideo();
+            }
+          } catch (err) {
+            if (cancelled) return;
+            setError(err instanceof Error ? err.message : '重试失败');
+            setStage('error');
+          }
           return;
         }
 
@@ -283,7 +360,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       activeProjects.delete(projectId);
     };
-  }, [projectId]);
+  }, [projectId, retryKey]);
 
   const stageStatus = (target: 'storyboarding' | 'images' | 'video') => {
     if (target === 'storyboarding') {
@@ -436,7 +513,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           <div className="mb-8 rounded-lg border border-red-800 bg-red-950/30 p-4">
             <p className="text-red-400">{error}</p>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => setRetryKey((k) => k + 1)}
               className="mt-2 rounded bg-red-700 px-4 py-1.5 text-sm hover:bg-red-600"
             >
               重试

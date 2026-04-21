@@ -19,13 +19,13 @@ router.post('/:id/storyboard', async (req: Request, res: Response) => {
       return;
     }
 
-    if (project.status !== 'created' && project.status !== 'storyboarding') {
-      res.status(400).json({ error: `Project status is '${project.status}', expected 'created' or 'storyboarding'` });
+    if (!['created', 'storyboarding', 'failed'].includes(project.status)) {
+      res.status(400).json({ error: `Project status is '${project.status}', expected 'created', 'storyboarding' or 'failed'` });
       return;
     }
 
     // 已在分镜拆解中 → 返回已有分镜（幂等）
-    if (project.status === 'storyboarding') {
+    if (project.status === 'storyboarding' || project.status === 'failed') {
       const [existingSb]: any = await pool.query(
         'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
         [id]
@@ -98,8 +98,8 @@ router.post('/:id/images', async (req: Request, res: Response) => {
       return;
     }
 
-    if (project.status !== 'storyboarding' && project.status !== 'generating_images') {
-      res.status(400).json({ error: `Project status is '${project.status}', expected 'storyboarding' or 'generating_images'` });
+    if (!['storyboarding', 'generating_images', 'failed'].includes(project.status)) {
+      res.status(400).json({ error: `Project status is '${project.status}', expected 'storyboarding', 'generating_images' or 'failed'` });
       return;
     }
 
@@ -199,8 +199,8 @@ router.post('/:id/video', async (req: Request, res: Response) => {
       return;
     }
 
-    if (project.status !== 'generating_images' && project.status !== 'generating_video') {
-      res.status(400).json({ error: `Project status is '${project.status}', expected 'generating_images'` });
+    if (!['generating_images', 'generating_video', 'failed'].includes(project.status)) {
+      res.status(400).json({ error: `Project status is '${project.status}', expected 'generating_images' or 'failed'` });
       return;
     }
 
@@ -233,6 +233,9 @@ router.post('/:id/video', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'No images generated yet' });
       return;
     }
+
+    // 清理旧的失败视频记录（重试场景）
+    await pool.query('DELETE FROM videos WHERE project_id = ? AND status = ?', [id, 'failed']);
 
     // 更新项目状态为 generating_video
     await pool.query(
