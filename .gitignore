@@ -27,3 +27,6 @@ coverage/
 
 # Misc
 *.tsbuildinfo
+.playwright-cli/
+.claude/
+package-lock.json
