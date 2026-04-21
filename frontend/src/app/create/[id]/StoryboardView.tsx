@@ -62,7 +62,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           return;
         }
         if (data.stage === 'failed') {
-          setError('生成失败');
+          setError('项目生成失败，请检查后端服务是否正常');
           setStage('error');
           es?.close();
           return;
@@ -254,7 +254,12 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
         // Trigger storyboard generation
         const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
-        if (storyRes.ok) {
+        if (!storyRes.ok) {
+          let detail = '分镜拆解失败';
+          try { const err = await storyRes.json(); if (err.detail) detail = err.detail; } catch {}
+          throw new Error(detail);
+        }
+        {
           const data = await storyRes.json();
           const generatedSbs: Storyboard[] = data.storyboards || [];
           setStoryboards(generatedSbs);
@@ -262,20 +267,6 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
           await pollForImages(generatedSbs.length);
           await waitForVideo();
-        } else {
-          while (!cancelled) {
-            const p = await fetchProject();
-            const storyboards = p.storyboards || [];
-            if (storyboards.length > 0) {
-              setStoryboards(storyboards);
-              setImageProgress({ current: 0, total: storyboards.length });
-              fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
-              await pollForImages(storyboards.length);
-              await waitForVideo();
-              return;
-            }
-            await new Promise((r) => setTimeout(r, POLL_INTERVAL));
-          }
         }
       } catch (err) {
         if (cancelled) return;
