@@ -253,6 +253,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setOverallProgress(15);
           while (!cancelled) {
             const p = await fetchProject();
+            if (p.status === 'failed') throw new Error(p.error_message || '分镜拆解失败');
             const storyboards = p.storyboards || [];
             if (storyboards.length > 0) {
               setStoryboards(storyboards);
@@ -284,6 +285,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
             // 另一个请求正在生成，轮询等待
             while (!cancelled) {
               const p = await fetchProject();
+              if (p.status === 'failed') throw new Error(p.error_message || '分镜拆解失败');
               const pollSbs = p.storyboards || [];
               if (pollSbs.length > 0) {
                 setStoryboards(pollSbs);
