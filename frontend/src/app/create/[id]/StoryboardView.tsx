@@ -33,113 +33,12 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
     activeProjects.add(projectId);
 
     let cancelled = false;
-    let es: EventSource | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let reconnectAttempts = 0;
-    const MAX_RECONNECT = 10;
+    let videoTimer: ReturnType<typeof setInterval> | null = null;
 
     async function fetchProject() {
       const res = await fetch(`/api/projects/${projectId}`);
       if (!res.ok) throw new Error('项目不存在');
       return res.json();
-    }
-
-    // --- SSE for real-time progress display ---
-    // Next.js rewrites buffer SSE responses, so connect directly to backend
-    const sseBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-    let lastSseStage = 'loading';
-    function startSSE() {
-      es = new EventSource(`${sseBase}/api/projects/${projectId}/status`);
-
-      es.onmessage = (event) => {
-        let data: { stage: string; progress: number; current?: number; total?: number; elapsed?: number };
-        try {
-          data = JSON.parse(event.data);
-        } catch {
-          return;
-        }
-
-        if (data.stage === 'not_found') {
-          setError('项目不存在');
-          setStage('error');
-          es?.close();
-          return;
-        }
-        if (data.stage === 'failed') {
-          const fs: 'storyboarding' | 'images' | 'video' =
-            failedStageRef.current || (
-            lastSseStage === 'generating_images' ? 'images'
-            : lastSseStage === 'generating_video' ? 'video'
-            : 'storyboarding');
-          failedStageRef.current = fs;
-          setFailedStage(fs);
-          fetchProject().then((p) => {
-            const sbs = p.storyboards || [];
-            setStoryboards(sbs);
-            const imgCount = sbs.filter((sb: Storyboard) => sb.image_url).length;
-            setError(
-              fs === 'storyboarding' ? '分镜拆解失败'
-              : fs === 'images' ? `图片生成失败（${imgCount}/${sbs.length} 成功）`
-              : '视频合成失败'
-            );
-            setStage('error');
-          }).catch(() => {
-            setError('项目生成失败');
-            setStage('error');
-          });
-          es?.close();
-          return;
-        }
-        if (data.stage === 'timeout') {
-          setError('连接超时，请刷新页面重试');
-          setStage('error');
-          es?.close();
-          return;
-        }
-
-        const stageMap: Record<string, Stage> = {
-          created: 'loading',
-          storyboarding: 'storyboarding',
-          generating_images: 'generating_images',
-          generating_video: 'generating_video',
-          completed: 'done',
-        };
-        const newStage = stageMap[data.stage];
-        if (newStage) {
-          lastSseStage = data.stage;
-          setStage(newStage);
-        }
-        setOverallProgress(data.progress ?? 0);
-
-        if (data.stage === 'generating_images') {
-          setImageProgress({ current: data.current ?? 0, total: data.total ?? 0 });
-        }
-        if (data.stage === 'storyboarding' && data.total) {
-          setImageProgress({ current: 0, total: data.total });
-        }
-        if (data.stage === 'generating_video' && data.elapsed != null) {
-          setVideoElapsed(data.elapsed);
-        }
-
-        if (data.stage === 'completed') {
-          es?.close();
-          refreshStoryboards();
-          setTimeout(() => {
-            if (!cancelled) {
-              activeProjects.delete(projectId);
-              window.location.href = `/preview/${projectId}`;
-            }
-          }, 1500);
-        }
-      };
-
-      es.onerror = () => {
-        es?.close();
-        if (!cancelled && reconnectAttempts < MAX_RECONNECT) {
-          reconnectAttempts++;
-          reconnectTimer = setTimeout(startSSE, 3000);
-        }
-      };
     }
 
     async function refreshStoryboards() {
@@ -158,18 +57,21 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       }
     }
 
-    // --- Pipeline orchestration (POST chain) ---
+    // --- Pipeline orchestration (POST chain) with polling-based progress ---
     const POLL_INTERVAL = 3000;
 
     async function pollForImages(totalCount: number) {
+      setStage('generating_images');
       while (!cancelled) {
         try {
           const project = await fetchProject();
           const sbs: Storyboard[] = project.storyboards || [];
           setStoryboards(sbs);
           const withImages = sbs.filter((sb: Storyboard) => sb.image_url);
-          setImageProgress({ current: withImages.length, total: totalCount });
-          if (withImages.length >= totalCount) return;
+          const current = withImages.length;
+          setImageProgress({ current, total: totalCount });
+          setOverallProgress(totalCount > 0 ? 30 + Math.round((current / totalCount) * 30) : 30);
+          if (current >= totalCount) return;
         } catch {
           // continue polling
         }
@@ -177,12 +79,34 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       }
     }
 
+    function startVideoTimer() {
+      setVideoElapsed(0);
+      const start = Date.now();
+      videoTimer = setInterval(() => {
+        if (!cancelled) {
+          setVideoElapsed(Math.round((Date.now() - start) / 1000));
+        }
+      }, 1000);
+    }
+
+    function stopVideoTimer() {
+      if (videoTimer) {
+        clearInterval(videoTimer);
+        videoTimer = null;
+      }
+    }
+
     async function waitForVideo() {
+      setStage('generating_video');
+      setOverallProgress(90);
+      startVideoTimer();
       fetch(`/api/projects/${projectId}/video`, { method: 'POST' }).catch(() => {});
       while (!cancelled) {
         try {
           const project = await fetchProject();
           if (project.video?.video_url || project.status === 'completed') {
+            stopVideoTimer();
+            setOverallProgress(100);
             setStage('done');
             setTimeout(() => {
               if (!cancelled) {
@@ -194,7 +118,10 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           }
           if (project.status === 'failed') throw new Error('视频生成失败');
         } catch (err) {
-          if (err instanceof Error && err.message === '视频生成失败') throw err;
+          if (err instanceof Error && err.message === '视频生成失败') {
+            stopVideoTimer();
+            throw err;
+          }
         }
         await new Promise((r) => setTimeout(r, POLL_INTERVAL));
       }
@@ -237,11 +164,10 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
           // Retry: call the appropriate API and continue pipeline
           setError(null);
-          lastSseStage = fs === 'storyboarding' ? 'storyboarding'
-            : fs === 'images' ? 'generating_images' : 'generating_video';
-          startSSE();
           try {
             if (fs === 'storyboarding') {
+              setStage('storyboarding');
+              setOverallProgress(15);
               const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
               if (!storyRes.ok) {
                 let detail = '分镜拆解失败';
@@ -252,11 +178,13 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
               const generatedSbs: Storyboard[] = data.storyboards || [];
               setStoryboards(generatedSbs);
               setImageProgress({ current: 0, total: generatedSbs.length });
+              setOverallProgress(30);
               fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
               await pollForImages(generatedSbs.length);
               await waitForVideo();
             } else if (fs === 'images') {
               setImageProgress({ current: imgCount, total: sbs.length });
+              setOverallProgress(30);
               fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
               await pollForImages(sbs.length);
               await waitForVideo();
@@ -272,9 +200,6 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           return;
         }
 
-        // Start SSE for real-time progress
-        startSSE();
-
         // Video already generating → wait
         if (project.status === 'generating_video') {
           setStoryboards(sbs);
@@ -287,6 +212,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         if (sbs.length > 0 && sbs.every((sb: Storyboard) => sb.image_url)) {
           setStoryboards(sbs);
           setImageProgress({ current: sbs.length, total: sbs.length });
+          setOverallProgress(60);
           await waitForVideo();
           return;
         }
@@ -295,6 +221,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         if (sbs.length > 0 && !sbs.some((sb: Storyboard) => sb.image_url)) {
           setStoryboards(sbs);
           setImageProgress({ current: 0, total: sbs.length });
+          setOverallProgress(30);
           fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
           await pollForImages(sbs.length);
           await waitForVideo();
@@ -306,6 +233,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setStoryboards(sbs);
           const withImages = sbs.filter((sb: Storyboard) => sb.image_url).length;
           setImageProgress({ current: withImages, total: sbs.length });
+          setOverallProgress(sbs.length > 0 ? 30 + Math.round((withImages / sbs.length) * 30) : 30);
           await pollForImages(sbs.length);
           await waitForVideo();
           return;
@@ -313,12 +241,15 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
         // No storyboards → generate them
         if (project.status === 'storyboarding') {
+          setStage('storyboarding');
+          setOverallProgress(15);
           while (!cancelled) {
             const p = await fetchProject();
             const storyboards = p.storyboards || [];
             if (storyboards.length > 0) {
               setStoryboards(storyboards);
               setImageProgress({ current: 0, total: storyboards.length });
+              setOverallProgress(30);
               fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
               await pollForImages(storyboards.length);
               await waitForVideo();
@@ -330,6 +261,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         }
 
         // Trigger storyboard generation
+        setStage('storyboarding');
+        setOverallProgress(15);
         const storyRes = await fetch(`/api/projects/${projectId}/storyboard`, { method: 'POST' });
         if (!storyRes.ok) {
           let detail = '分镜拆解失败';
@@ -347,6 +280,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
               if (pollSbs.length > 0) {
                 setStoryboards(pollSbs);
                 setImageProgress({ current: 0, total: pollSbs.length });
+                setOverallProgress(30);
                 fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
                 await pollForImages(pollSbs.length);
                 await waitForVideo();
@@ -358,6 +292,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           }
           setStoryboards(generatedSbs);
           setImageProgress({ current: 0, total: generatedSbs.length });
+          setOverallProgress(30);
           fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
           await pollForImages(generatedSbs.length);
           await waitForVideo();
@@ -373,8 +308,7 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
 
     return () => {
       cancelled = true;
-      es?.close();
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      stopVideoTimer();
       activeProjects.delete(projectId);
     };
   }, [projectId, retryKey]);

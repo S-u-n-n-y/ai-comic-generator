@@ -458,3 +458,21 @@
   - POST /storyboard 返回空分镜时进入轮询等待，不继续后续流程
 - 数据库：清理 11 组重复分镜，添加唯一约束 `uq_project_sequence(project_id, sequence)`
 - Playwright E2E 验证通过：7 个分镜全部唯一，无重复，全流程成功（分镜→图片→视频→预览）
+
+## 会话 21 - 2026-04-22：删除 SSE，重构为纯 HTTP 轮询
+
+### 完成内容
+- 删除后端 SSE 端点（`GET /api/projects/:id/status`），从 `generate.ts` 移除约 100 行 SSE 相关代码
+- 重构前端 `StoryboardView.tsx` 为纯 HTTP 轮询模式：
+  - 移除所有 EventSource/SSE 代码（startSSE、重连逻辑、直连后端绕过 Next.js 代理）
+  - 在 `pollForImages()` 中添加 `setStage('generating_images')` 和 `setOverallProgress()` 更新
+  - 在 `waitForVideo()` 中添加 `setStage('generating_video')`、`setOverallProgress(90)` 和本地计时器（每秒更新 `videoElapsed`）
+  - 在各分支入口添加 `setStage('storyboarding')` 和对应的 `setOverallProgress()` 调用
+  - 清理函数改为清理 video timer 而非 SSE 连接
+- 前后端 TypeScript 编译通过，无 SSE 相关代码残留
+- 浏览器验证：进度条 UI 正常显示三阶段状态，因火山引擎账户欠费无法完成完整 E2E
+
+### 当前状态
+- 进度：23/23 功能全部完成
+- SSE 已完全移除，进度通知改为纯 HTTP 轮询
+- 前后端服务正常运行
