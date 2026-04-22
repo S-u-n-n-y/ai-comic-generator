@@ -126,6 +126,14 @@ router.post('/:id/images', async (req: Request, res: Response) => {
       return;
     }
 
+    // 重试时立即更新状态，避免前端轮询读到旧 failed 状态
+    if (project.status === 'failed') {
+      await pool.query(
+        'UPDATE projects SET status = ?, error_message = NULL, updated_at = NOW() WHERE id = ?',
+        ['generating_images', id]
+      );
+    }
+
     const [storyboards]: any = await pool.query(
       'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
       [id]
@@ -234,6 +242,14 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     if (!['generating_images', 'generating_video', 'failed'].includes(project.status)) {
       res.status(400).json({ error: `Project status is '${project.status}', expected 'generating_images' or 'failed'` });
       return;
+    }
+
+    // 重试时立即更新状态，避免前端轮询读到旧 failed 状态
+    if (project.status === 'failed') {
+      await pool.query(
+        'UPDATE projects SET status = ?, error_message = NULL, updated_at = NOW() WHERE id = ?',
+        ['generating_video', id]
+      );
     }
 
     // 已经在生成视频 → 返回当前状态（幂等）
