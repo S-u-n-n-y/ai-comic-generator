@@ -120,8 +120,8 @@ router.post('/:id/storyboard', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Storyboard generation failed:', err);
     await pool.query(
-      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
-      ['failed', err.message, id]
+      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ? AND status = ?',
+      ['failed', err.message, id, 'storyboarding']
     );
     res.status(500).json({ error: 'Storyboard generation failed', detail: err.message });
   }
@@ -219,8 +219,8 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     if (failedCount > 0) {
       const imgErrMsg = firstError || `${failedCount} image(s) failed to generate`;
       await pool.query(
-        'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
-        ['failed', imgErrMsg, id]
+        'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ? AND status = ?',
+        ['failed', imgErrMsg, id, 'generating_images']
       );
       res.json({
         message: `${pendingStoryboards.length - failedCount}/${pendingStoryboards.length} images generated`,
@@ -238,8 +238,8 @@ router.post('/:id/images', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Image generation failed:', err);
     await pool.query(
-      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
-      ['failed', err.message, id]
+      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ? AND status = ?',
+      ['failed', err.message, id, 'generating_images']
     );
     res.status(500).json({ error: 'Image generation failed', detail: err.message });
   }
@@ -348,8 +348,8 @@ router.post('/:id/video', async (req: Request, res: Response) => {
     } catch (err: any) {
       console.error('Video generation failed:', err);
       await pool.query(
-        'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
-        ['failed', err.message, id]
+        'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ? AND status = ?',
+        ['failed', err.message, id, 'generating_video']
       );
 
       if (videoRecordId) {
@@ -364,8 +364,8 @@ router.post('/:id/video', async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('Video endpoint error:', error);
     await pool.query(
-      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
-      ['failed', error?.message || 'Video generation failed', id]
+      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ? AND status IN (?, ?)',
+      ['failed', error?.message || 'Video generation failed', id, 'generating_video', 'failed']
     );
     res.status(500).json({ error: 'Video generation failed' });
   }
