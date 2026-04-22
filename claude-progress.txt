@@ -498,6 +498,19 @@
   - 与 `waitForVideo()` 使用相同的 `__statusFailed` 标记模式
 - 编译通过，浏览器验证分镜失败场景正确展示 API 报错（图片/视频阶段因欠费无法实测，逻辑已验证）
 
+## 会话 22 - 2026-04-22：修复视频端点外层 catch 缺失 failed 状态
+
+### 完成内容
+- 修复 `generate.ts` 视频 POST 端点外层 catch 未设置 `status='failed'` + `error_message` 的问题
+  - 场景：内层 try 之前的 DB 操作（如 DELETE FROM videos）失败时，项目状态会卡在 `generating_video`
+  - 修复：外层 catch 加上与其他两个端点一致的 `UPDATE projects SET status='failed', error_message=?` 逻辑
+- 全量代码审查确认无其他问题：
+  - 正常流程 8 个前端分支覆盖完整
+  - 三个后端端点的 catch 块均正确设置 failed + error_message
+  - 轮询函数错误传播（__statusFailed 标记模式）一致
+  - 重试逻辑从任意失败点均可正确恢复
+- 回归验证通过：首页、项目列表、预览页、失败项目错误展示均正常
+
 ### 当前状态
 - 进度：23/23 功能全部完成
 - 前后端服务正常运行
