@@ -65,6 +65,11 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
       while (!cancelled) {
         try {
           const project = await fetchProject();
+          if (project.status === 'failed') {
+            const err: any = new Error(project.error_message || '图片生成失败');
+            err.__statusFailed = true;
+            throw err;
+          }
           const sbs: Storyboard[] = project.storyboards || [];
           setStoryboards(sbs);
           const withImages = sbs.filter((sb: Storyboard) => sb.image_url);
@@ -72,8 +77,8 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setImageProgress({ current, total: totalCount });
           setOverallProgress(totalCount > 0 ? 30 + Math.round((current / totalCount) * 30) : 30);
           if (current >= totalCount) return;
-        } catch {
-          // continue polling
+        } catch (err: any) {
+          if (err?.__statusFailed) throw err;
         }
         await new Promise((r) => setTimeout(r, POLL_INTERVAL));
       }

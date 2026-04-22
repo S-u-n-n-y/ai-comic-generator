@@ -488,6 +488,16 @@
 - 浏览器验证通过：欠费导致 Doubao API 返回 403，前端显示完整错误 "Doubao API error: 403 - AccountOverdueError..."
 - 数据库验证通过：`error_message` 列正确存储了 API 报错信息
 
+## 会话 21（续）- 2026-04-22：修复图片生成失败时无限卡死问题
+
+### 完成内容
+- 后端 `generate.ts` `/images` 端点：当图片生成有失败时（`failedCount > 0`），记录第一个失败错误信息并设 `status='failed'` + `error_message`
+  - 之前：部分/全部图片失败只返回 200 + warnings，项目状态停留在 `generating_images`，前端无限轮询
+  - 现在：任何图片失败都标记项目为 `failed`，前端可通过轮询检测到并展示具体错误
+- 前端 `pollForImages()`：轮询时检测 `project.status === 'failed'`，发现失败立即停止轮询并抛出 `error_message`
+  - 与 `waitForVideo()` 使用相同的 `__statusFailed` 标记模式
+- 编译通过，浏览器验证分镜失败场景正确展示 API 报错（图片/视频阶段因欠费无法实测，逻辑已验证）
+
 ### 当前状态
 - 进度：23/23 功能全部完成
 - 前后端服务正常运行

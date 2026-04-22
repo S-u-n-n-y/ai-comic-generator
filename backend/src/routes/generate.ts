@@ -159,6 +159,7 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     const updatedStoryboards = [...storyboards];
     const executing = new Set<Promise<void>>();
     let failedCount = 0;
+    let firstError = '';
 
     for (const sb of pendingStoryboards) {
       const p = (async () => {
@@ -179,7 +180,10 @@ router.post('/:id/images', async (req: Request, res: Response) => {
       })();
 
       executing.add(p);
-      p.catch(() => { failedCount++; });
+      p.catch((err: any) => {
+        failedCount++;
+        if (!firstError) firstError = err?.message || '';
+      });
       p.finally(() => executing.delete(p));
       if (executing.size >= 3) await Promise.race(executing);
     }
@@ -187,6 +191,11 @@ router.post('/:id/images', async (req: Request, res: Response) => {
     await Promise.allSettled(executing);
 
     if (failedCount > 0) {
+      const imgErrMsg = firstError || `${failedCount} image(s) failed to generate`;
+      await pool.query(
+        'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
+        ['failed', imgErrMsg, id]
+      );
       res.json({
         message: `${pendingStoryboards.length - failedCount}/${pendingStoryboards.length} images generated`,
         project_id: id,
