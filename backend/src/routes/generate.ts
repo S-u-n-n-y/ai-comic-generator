@@ -25,7 +25,30 @@ router.post('/:id/storyboard', async (req: Request, res: Response) => {
     }
 
     // 已在分镜拆解中 → 返回已有分镜（幂等）
-    if (project.status === 'storyboarding' || project.status === 'failed') {
+    if (project.status === 'storyboarding') {
+      const [existingSb]: any = await pool.query(
+        'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
+        [id]
+      );
+      if (existingSb.length > 0) {
+        res.json({
+          message: 'Storyboard already exists',
+          project_id: id,
+          storyboards: existingSb,
+        });
+        return;
+      }
+      // 另一个请求正在生成分镜，返回空列表让前端轮询
+      res.json({
+        message: 'Storyboard generation in progress',
+        project_id: id,
+        storyboards: [],
+      });
+      return;
+    }
+
+    // 失败重试：有分镜则返回，无分镜则重新生成
+    if (project.status === 'failed') {
       const [existingSb]: any = await pool.query(
         'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
         [id]

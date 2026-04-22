@@ -339,6 +339,23 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
         {
           const data = await storyRes.json();
           const generatedSbs: Storyboard[] = data.storyboards || [];
+          if (generatedSbs.length === 0) {
+            // 另一个请求正在生成，轮询等待
+            while (!cancelled) {
+              const p = await fetchProject();
+              const pollSbs = p.storyboards || [];
+              if (pollSbs.length > 0) {
+                setStoryboards(pollSbs);
+                setImageProgress({ current: 0, total: pollSbs.length });
+                fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
+                await pollForImages(pollSbs.length);
+                await waitForVideo();
+                return;
+              }
+              await new Promise((r) => setTimeout(r, POLL_INTERVAL));
+            }
+            return;
+          }
           setStoryboards(generatedSbs);
           setImageProgress({ current: 0, total: generatedSbs.length });
           fetch(`/api/projects/${projectId}/images`, { method: 'POST' }).catch(() => {});
