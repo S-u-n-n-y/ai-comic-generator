@@ -71,6 +71,24 @@ router.post('/:id/storyboard', async (req: Request, res: Response) => {
     // 调用豆包LLM生成分镜
     const panels = await generateStoryboard(project.story_text, project.style);
 
+    // 竞态检查：另一个并发请求可能已经插入了分镜
+    const [raceCheck]: any = await pool.query(
+      'SELECT id FROM storyboards WHERE project_id = ? LIMIT 1',
+      [id]
+    );
+    if (raceCheck.length > 0) {
+      const [existingSbs]: any = await pool.query(
+        'SELECT * FROM storyboards WHERE project_id = ? ORDER BY sequence ASC',
+        [id]
+      );
+      res.json({
+        message: 'Storyboard already exists',
+        project_id: id,
+        storyboards: existingSbs,
+      });
+      return;
+    }
+
     // 批量写入 storyboards 表
     const values = panels.map((panel) => [
       uuidv4(),
