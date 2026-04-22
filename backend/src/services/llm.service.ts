@@ -19,18 +19,18 @@ const STYLE_MAP: Record<string, string> = {
   cyberpunk: '赛博朋克风格（Cyberpunk style）',
 };
 
-const SYSTEM_PROMPT = `你是一位专业的漫画分镜师。你的任务是将用户的故事文本拆解为 4-8 个漫画分镜。
+const SYSTEM_PROMPT = `你是一位专业的漫画分镜师。你的任务是将用户的故事文本精确拆解为 5 个漫画分镜。
 
 每个分镜必须包含以下字段，以 JSON 数组格式返回：
-- sequence: 序号（从1开始）
+- sequence: 序号（从1到5）
 - scene_description: 场景描述（用中文，描述这个分镜的场景环境）
 - character_action: 角色动作（用中文，描述角色的动作和表情）
 - dialogue: 对白或旁白（用中文，角色的台词或旁白文字）
 - image_prompt: 画面提示词（用英文，用于AI绘图，需包含风格、构图、光影、色调等细节）
 
 要求：
-1. 分镜数量根据故事复杂度决定，通常 4-8 个
-2. 每个分镜要推进故事发展
+1. 必须返回恰好 5 个分镜，不能多也不能少
+2. 每个分镜要推进故事发展，合理分配故事的起承转合
 3. image_prompt 要详细具体，包含角色外貌、动作、场景、光照、色调等
 4. 只返回 JSON 数组，不要包含其他文字
 5. image_prompt 末尾要加上指定的画面风格描述`;
@@ -41,7 +41,7 @@ export async function generateStoryboard(
 ): Promise<StoryboardPanel[]> {
   const styleDesc = STYLE_MAP[style] || style;
 
-  const userPrompt = `请将以下故事拆解为漫画分镜，画面风格为：${styleDesc}
+  const userPrompt = `请将以下故事拆解为恰好 5 个漫画分镜，画面风格为：${styleDesc}
 
 故事文本：
 ${storyText}`;
