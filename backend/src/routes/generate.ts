@@ -343,8 +343,12 @@ router.post('/:id/video', async (req: Request, res: Response) => {
 
       res.status(500).json({ error: 'Video generation failed', detail: err.message });
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('Video endpoint error:', error);
+    await pool.query(
+      'UPDATE projects SET status = ?, error_message = ?, updated_at = NOW() WHERE id = ?',
+      ['failed', error?.message || 'Video generation failed', id]
+    );
     res.status(500).json({ error: 'Video generation failed' });
   }
 });
