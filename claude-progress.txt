@@ -476,3 +476,18 @@
 - 进度：23/23 功能全部完成
 - SSE 已完全移除，进度通知改为纯 HTTP 轮询
 - 前后端服务正常运行
+
+## 会话 21（续）- 2026-04-22：API 报错信息透传到前端
+
+### 完成内容
+- 数据库：projects 表新增 `error_message TEXT` 列
+- 后端：`generate.ts` 三个端点（storyboard/images/video）的 catch 块在设 `status='failed'` 时同时写入 `error_message`
+- 前端：`StoryboardView.tsx` 在检测到 `status === 'failed'` 时优先展示 `project.error_message`，fallback 为通用错误信息
+  - `waitForVideo()` 轮询检测到 `failed` 时从 `project.error_message` 读取具体报错
+  - `run()` 初始加载已失败项目时从 `project.error_message` 读取
+- 浏览器验证通过：欠费导致 Doubao API 返回 403，前端显示完整错误 "Doubao API error: 403 - AccountOverdueError..."
+- 数据库验证通过：`error_message` 列正确存储了 API 报错信息
+
+### 当前状态
+- 进度：23/23 功能全部完成
+- 前后端服务正常运行

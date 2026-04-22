@@ -116,12 +116,14 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
             }, 1500);
             return;
           }
-          if (project.status === 'failed') throw new Error('视频生成失败');
-        } catch (err) {
-          if (err instanceof Error && err.message === '视频生成失败') {
+          if (project.status === 'failed') {
             stopVideoTimer();
+            const err: any = new Error(project.error_message || '视频生成失败');
+            err.__statusFailed = true;
             throw err;
           }
+        } catch (err: any) {
+          if (err?.__statusFailed) throw err;
         }
         await new Promise((r) => setTimeout(r, POLL_INTERVAL));
       }
@@ -151,10 +153,11 @@ export default function StoryboardView({ projectId }: { projectId: string }) {
           setFailedStage(fs);
 
           const imgCount = sbs.filter((sb: Storyboard) => sb.image_url).length;
-          const errMsg =
+          const fallbackMsg =
             fs === 'storyboarding' ? '分镜拆解失败'
             : fs === 'images' ? `图片生成失败（${imgCount}/${sbs.length} 成功）`
             : '视频合成失败';
+          const errMsg = project.error_message || fallbackMsg;
 
           if (retryKey === 0) {
             setError(errMsg);
